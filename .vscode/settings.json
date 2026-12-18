@@ -1,0 +1,61 @@
+{
+  // ---------- 编辑器 ----------
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true,
+  "editor.detectIndentation": false,
+  // 需要“保存时自动格式化”时改为 true，并先安装 Prettier 扩展
+  "editor.formatOnSave": false,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "files.encoding": "utf8",
+  "explorer.compactFolders": false,
+
+  // ---------- 搜索 / 监视排除（node_modules 等不进搜索，避免卡顿） ----------
+  "files.exclude": {
+    "**/node_modules": true,
+    "**/.DS_Store": true,
+    "**/Thumbs.db": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/release": true,
+    "**/package-lock.json": true,
+    "server/data": true,
+    "server/uploads": true,
+    "docs/samples": true
+  },
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/dist/**": true,
+    "**/release/**": true,
+    "server/data/**": true,
+    "server/uploads/**": true
+  },
+
+  // ---------- 语言 ----------
+  "emmet.includeLanguages": {
+    "vue-html": "html",
+    "vue": "html"
+  },
+  "javascript.preferences.importModuleSpecifier": "relative",
+  "javascript.updateImportsOnFileMove.enabled": "always",
+  "typescript.preferences.importModuleSpecifier": "relative",
+  "json.schemas": [],
+
+  // ---------- 终端（Windows 默认 Git Bash） ----------
+  "terminal.integrated.defaultProfile.windows": "Git Bash",
+  "terminal.integrated.cwd": "${workspaceFolder}",
+
+  // ---------- Git ----------
+  "git.autofetch": true,
+  "git.confirmSync": false,
+  "git.enableSmartCommit": false,
+
+  // ---------- 其他 ----------
+  "errorLens.enabledDiagnosticLevels": ["error", "warning"],
+  "markdown.preview.breaks": true,
+  "sqliteViewer.autoOpen": false
+}

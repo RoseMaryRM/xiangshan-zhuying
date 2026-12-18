@@ -1,0 +1,23 @@
+# 依赖
+node_modules/
+
+# 运行期数据（数据库、上传、日志、缓存）——答辩时如需保留可移除下面几行
+server/data/
+server/uploads/*
+!server/uploads/.gitkeep
+
+# 构建产物
+client/dist/
+desktop/release/
+desktop/build/node/node.exe
+
+# 本地调试 / 环境
+.vscode/.edge-profile/
+.env
+.env.local
+*.log
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+*.local

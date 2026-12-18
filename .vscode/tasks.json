@@ -1,0 +1,69 @@
+{
+  // 菜单：终端 → 运行任务…（或 Ctrl+Shift+P → Tasks: Run Task）
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "server: 启动后端（8787）",
+      "type": "npm",
+      "script": "start",
+      "path": "server",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": false },
+      "detail": "node src/index.js，监听 http://127.0.0.1:8787"
+    },
+    {
+      "label": "server: 开发模式（--watch 自动重启）",
+      "type": "npm",
+      "script": "dev",
+      "path": "server",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "server: 接口测试",
+      "type": "npm",
+      "script": "test",
+      "path": "server",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "client: H5 开发服务（5173）",
+      "type": "npm",
+      "script": "dev:h5",
+      "path": "client",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "detail": "浏览器打开 http://localhost:5173"
+    },
+    {
+      "label": "client: 构建 H5（产物给后端 / EXE 用）",
+      "type": "npm",
+      "script": "build:h5",
+      "path": "client",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "client: 小程序开发（watch）",
+      "type": "npm",
+      "script": "dev:mp-weixin",
+      "path": "client",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "client: 构建小程序",
+      "type": "npm",
+      "script": "build:mp-weixin",
+      "path": "client",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    }
+  ]
+}

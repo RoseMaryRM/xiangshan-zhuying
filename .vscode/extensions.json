@@ -1,0 +1,28 @@
+{
+  // 打开项目后 VS Code 会提示安装这些扩展（需要联网）
+  "recommendations": [
+    "Vue.volar",
+    "uni-helper.uni-app-schemas-vscode",
+    "uni-helper.uni-app-snippets-vscode",
+    "uni-helper.uni-highlight-vscode",
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "EditorConfig.EditorConfig",
+    "humao.rest-client",
+    "qwtel.sqlite-viewer",
+    "bierner.markdown-mermaid",
+    "yzhang.markdown-all-in-one",
+    "eamodio.gitlens",
+    "mhutchie.git-graph",
+    "usernamehw.errorlens",
+    "christian-kohler.path-intellisense",
+    "formulahendry.auto-rename-tag",
+    "MS-CEINTL.vscode-language-pack-zh-hans"
+  ],
+  // 这些扩展会和 Vue 3 / uni-app 冲突，不要装
+  "unwantedRecommendations": [
+    "octref.vetur",
+    "johnsoncodehk.volar",
+    "vue.vscode-typescript-vue-plugin"
+  ]
+}
