@@ -1,0 +1,31 @@
+/* uni.scss —— 全局主题变量（向山逐影） */
+
+/* 主色：山野蓝绿，呼应「向山」 */
+$zs-primary: #2f6fed;
+$zs-primary-light: #eaf1ff;
+$zs-accent: #16b8a6; // 青绿
+$zs-warn: #f59e0b;
+$zs-danger: #ef4444;
+
+/* 指数等级色 */
+$zs-excellent: #16b8a6; // 极佳
+$zs-good: #3b82f6; // 较佳
+$zs-fair: #f59e0b; // 一般
+$zs-poor: #f97316; // 较差
+$zs-bad: #94a3b8; // 不宜
+
+/* 文本 */
+$zs-text-1: #1f2329;
+$zs-text-2: #4b5563;
+$zs-text-3: #8a8f99;
+
+/* 背景 */
+$zs-bg: #f7f8fa;
+$zs-card: #ffffff;
+$zs-line: #eceef1;
+
+/* uni-app 内置变量覆写 */
+$uni-color-primary: $zs-primary;
+$uni-bg-color: $zs-bg;
+$uni-text-color: $zs-text-1;
+$uni-text-color-grey: $zs-text-3;

@@ -1,0 +1,78 @@
+{
+  "pages": [
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationBarTitleText": "向山逐影",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/city/city",
+      "style": {
+        "navigationBarTitleText": "选择城市"
+      }
+    },
+    {
+      "path": "pages/moon/moon",
+      "style": {
+        "navigationBarTitleText": "月相日历"
+      }
+    },
+    {
+      "path": "pages/cloudmap/cloudmap",
+      "style": {
+        "navigationBarTitleText": "卫星云图"
+      }
+    },
+    {
+      "path": "pages/places/places",
+      "style": {
+        "navigationBarTitleText": "拍摄机位"
+      }
+    },
+    {
+      "path": "pages/plans/plans",
+      "style": {
+        "navigationBarTitleText": "拍摄计划"
+      }
+    },
+    {
+      "path": "pages/mine/mine",
+      "style": {
+        "navigationBarTitleText": "我的"
+      }
+    }
+  ],
+  "tabBar": {
+    "color": "#8a8f99",
+    "selectedColor": "#2f6fed",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "天气"
+      },
+      {
+        "pagePath": "pages/moon/moon",
+        "text": "月相"
+      },
+      {
+        "pagePath": "pages/cloudmap/cloudmap",
+        "text": "云图"
+      },
+      {
+        "pagePath": "pages/mine/mine",
+        "text": "我的"
+      }
+    ]
+  },
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "向山逐影",
+    "navigationBarBackgroundColor": "#f7f8fa",
+    "backgroundColor": "#f7f8fa"
+  }
+}
