@@ -5,6 +5,7 @@ node_modules/
 server/data/
 server/uploads/*
 !server/uploads/.gitkeep
+server/public/tiles/
 
 # 构建产物
 client/dist/

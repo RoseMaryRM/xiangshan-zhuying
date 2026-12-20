@@ -204,7 +204,8 @@ export async function getMapLayers() {
       return {
         ...l,
         date,
-        urlTemplate: l.urlTemplate.replace('{date}', date),
+        // 瓦片走本地代理（/api/map/tile），后端转发并缓存 GIBS 瓦片，加速前端加载
+        urlTemplate: `/api/map/tile?layer=${l.id}&date=${date}&z={z}&x={x}&y={y}`,
         available: !!availableDate,
         availableDates: [dates.previous, dates.latest],
       };

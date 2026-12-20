@@ -1,5 +1,9 @@
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { getMapLayers } from '../services/mapLayers.js';
+import { config } from '../config.js';
 
 const router = express.Router();
 
@@ -14,6 +18,100 @@ router.get('/layers', async (_req, res) => {
   } catch (err) {
     console.error('[map layers]', err);
     res.status(502).json({ error: '云图图层暂不可用', code: 'MAP_UNAVAILABLE' });
+  }
+});
+
+// ---------------------------------------------------------------- 瓦片代理缓存
+
+/**
+ * 本地瓦片缓存目录：瓦片从 NASA GIBS 拉到本地磁盘，二次加载秒开，
+ * 同时规避前端直连外网的高延迟。
+ */
+const TILE_CACHE_DIR = path.join(config.publicDir, 'tiles');
+fs.mkdirSync(TILE_CACHE_DIR, { recursive: true });
+
+/** 校验瓦片参数，防止目录穿越 / 非法请求 */
+function sanitizeTileParams(query) {
+  const z = Number(query.z);
+  const x = Number(query.x);
+  const y = Number(query.y);
+  const date = typeof query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(query.date) ? query.date : null;
+  const layer = typeof query.layer === 'string' && /^[A-Za-z0-9_]+$/.test(query.layer) ? query.layer : null;
+  if (!layer || !date || !Number.isInteger(z) || !Number.isInteger(x) || !Number.isInteger(y)) return null;
+  if (z < 0 || z > 12 || x < 0 || y < 0) return null;
+  return { layer, date, z, x, y };
+}
+
+/**
+ * 根据 layer 标识得到 GIBS 瓦片 URL 模板与扩展名
+ * 注意：这里只放「瓦片型」图层（GIBS），整图型（风云/雷达）不走瓦片代理。
+ */
+function gibsTileTemplate(layer) {
+  const map = {
+    himawari_ir: {
+      ext: 'png',
+      template:
+        'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Himawari_AHI_Band13_Clean_Infrared/default/{date}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png',
+    },
+    viirs_truecolor: {
+      ext: 'jpeg',
+      template:
+        'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpeg',
+    },
+  };
+  return map[layer] || null;
+}
+
+/**
+ * GET /api/map/tile?layer=&date=&z=&x=&y=
+ * 代理并缓存 GIBS 瓦片。命中本地缓存直接返回，否则转发上游并落盘。
+ */
+router.get('/tile', async (req, res) => {
+  const p = sanitizeTileParams(req.query);
+  if (!p) return res.status(400).json({ error: '瓦片参数无效', code: 'BAD_TILE' });
+
+  const meta = gibsTileTemplate(p.layer);
+  if (!meta) return res.status(404).json({ error: '图层不支持', code: 'LAYER_UNSUPPORTED' });
+
+  // 本地缓存路径：data/tiles/<layer>/<date>/<z>/<x>/<y>.<ext>
+  const cachePath = path.join(TILE_CACHE_DIR, p.layer, p.date, String(p.z), String(p.x), `${p.y}.${meta.ext}`);
+
+  // 命中缓存
+  if (fs.existsSync(cachePath)) {
+    res.set('Content-Type', meta.ext === 'jpeg' ? 'image/jpeg' : 'image/png');
+    res.set('Cache-Control', 'public, max-age=86400');
+    return res.sendFile(cachePath);
+  }
+
+  if (config.disableExternal) {
+    return res.status(503).json({ error: '外部网络已禁用', code: 'EXTERNAL_DISABLED' });
+  }
+
+  // 转发上游 GIBS
+  const url = meta.template
+    .replace('{date}', p.date)
+    .replace('{z}', String(p.z))
+    .replace('{y}', String(p.y))
+    .replace('{x}', String(p.x));
+  try {
+    const upstream = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    if (!upstream.ok) {
+      return res.status(upstream.status).json({ error: '上游瓦片不可用', code: 'TILE_UPSTREAM' });
+    }
+    const buf = Buffer.from(await upstream.arrayBuffer());
+
+    // 落盘缓存（先写临时文件再原子重命名，避免半写）
+    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+    const tmp = `${cachePath}.${createHash('md5').update(`${Date.now()}-${Math.random()}`).digest('hex').slice(0, 8)}.tmp`;
+    fs.writeFileSync(tmp, buf);
+    fs.renameSync(tmp, cachePath);
+
+    res.set('Content-Type', meta.ext === 'jpeg' ? 'image/jpeg' : 'image/png');
+    res.set('Cache-Control', 'public, max-age=86400');
+    return res.send(buf);
+  } catch (err) {
+    console.error('[map tile]', err.message);
+    return res.status(502).json({ error: '上游瓦片请求失败', code: 'TILE_UPSTREAM' });
   }
 });
 
