@@ -35,7 +35,11 @@ function sanitizeTileParams(query) {
   const z = Number(query.z);
   const x = Number(query.x);
   const y = Number(query.y);
-  const date = typeof query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(query.date) ? query.date : null;
+  // 云图层日期为 YYYY-MM-DD；夜间灯光等固定维度图层传 default
+  const date =
+    typeof query.date === 'string' && (/^\d{4}-\d{2}-\d{2}$/.test(query.date) || query.date === 'default')
+      ? query.date
+      : null;
   const layer = typeof query.layer === 'string' && /^[A-Za-z0-9_]+$/.test(query.layer) ? query.layer : null;
   if (!layer || !date || !Number.isInteger(z) || !Number.isInteger(x) || !Number.isInteger(y)) return null;
   if (z < 0 || z > 12 || x < 0 || y < 0) return null;
@@ -57,6 +61,17 @@ function gibsTileTemplate(layer) {
       ext: 'jpeg',
       template:
         'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpeg',
+    },
+    // 夜间灯光图层（光污染模块复用）：dimension 固定 default，date 传 default 时忽略
+    viirs_blackmarble: {
+      ext: 'png',
+      template:
+        'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',
+    },
+    viirs_nightlights: {
+      ext: 'png',
+      template:
+        'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Night_Lights/default/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',
     },
   };
   return map[layer] || null;

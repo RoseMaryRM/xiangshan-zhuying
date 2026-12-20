@@ -15,6 +15,7 @@ import articleRoutes from './routes/articles.js';
 import uploadRoutes from './routes/upload.js';
 import adminRoutes from './routes/admin.js';
 import mapRoutes from './routes/map.js';
+import lightPollutionRoutes from './routes/lightPollution.js';
 
 const LANDING_HTML = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -71,6 +72,7 @@ export function createApp(options = {}) {
   app.use('/api/upload', uploadRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/map', mapRoutes);
+  app.use('/api/lightpollution', lightPollutionRoutes);
   app.use('/api', (_req, res) => res.status(404).json({ error: '接口不存在', code: 'NOT_FOUND' }));
 
   // ---------- 静态资源：上传文件、管理后台、H5 客户端

@@ -1,6 +1,6 @@
 <template>
   <view class="page">
-    <!-- 顶部视图切换（中国 / 全球） -->
+    <!-- 顶部视图切换（中国 / 全球）+ 光污染地图入口 -->
     <view class="view-switch">
       <view
         class="switch-tab"
@@ -16,6 +16,11 @@
       >
         <text class="switch-text">全球地图</text>
       </view>
+    </view>
+    <view class="light-entry" @tap="goLightPollution">
+      <text class="light-entry-icon">🌌</text>
+      <text class="light-entry-text">光污染地图 · 暗夜选点</text>
+      <text class="light-entry-arrow">›</text>
     </view>
 
     <!-- 中国地图视图（默认，优先加载） -->
@@ -242,6 +247,11 @@ function switchView(v) {
   }
 }
 
+// 跳转光污染地图
+function goLightPollution() {
+  uni.navigateTo({ url: '/pages/lightpollution/lightpollution' })
+}
+
 async function loadLayers() {
   chinaLoading.value = true
   try {
@@ -313,6 +323,30 @@ onMounted(loadLayers)
 .switch-tab.active .switch-text {
   color: #2f6fed;
   font-weight: 600;
+}
+
+/* 光污染地图入口 */
+.light-entry {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  background: linear-gradient(135deg, #1a1a2e 0%, #2b3a67 100%);
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+}
+.light-entry-icon {
+  font-size: 36rpx;
+}
+.light-entry-text {
+  flex: 1;
+  font-size: 28rpx;
+  color: #e9ecf5;
+  font-weight: 600;
+}
+.light-entry-arrow {
+  font-size: 32rpx;
+  color: #aab2cc;
 }
 
 .section {

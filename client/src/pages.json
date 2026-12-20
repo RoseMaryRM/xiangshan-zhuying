@@ -34,6 +34,12 @@
       }
     },
     {
+      "path": "pages/lightpollution/lightpollution",
+      "style": {
+        "navigationBarTitleText": "光污染地图"
+      }
+    },
+    {
       "path": "pages/places/places",
       "style": {
         "navigationBarTitleText": "拍摄机位"
