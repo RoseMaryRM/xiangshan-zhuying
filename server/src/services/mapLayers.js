@@ -62,6 +62,50 @@ const GIBS_LAYERS = [
   },
 ];
 
+// ---------------------------------------------------------------- 国家卫星气象中心（NSMC）图层
+
+/**
+ * 国家卫星气象中心（NSMC / 中国气象局）静止卫星全球云图
+ * 官网通过 XML 数据接口（img.nsmc.org.cn/PORTAL/NSMC/XML/...）提供最新图片 URL，
+ * 图片在国内 CDN（img.nsmc.org.cn/CLOUDIMAGE/...），加载快、实时性好（每小时更新）。
+ *
+ * 产品：
+ *  - GEOS_COL_IRX 全球红外云图（10.8µm 彩色合成）
+ *  - GEOS_GRA_IRX 全球红外云图（灰度）
+ *  - GEOS_MOS_WVX 全球水汽云图（6.2µm）
+ *  - FY4B 风云四号 B 星区域云图
+ */
+const NSMC_LAYERS = [
+  { id: 'nsmc_geos_col', xml: 'GEOS_COL_IRX', name: '全球红外云图（彩色合成）', shortName: '全球红外·彩色', kind: 'infrared' },
+  { id: 'nsmc_geos_gra', xml: 'GEOS_GRA_IRX', name: '全球红外云图（灰度）', shortName: '全球红外·灰度', kind: 'infrared' },
+  { id: 'nsmc_geos_wv', xml: 'GEOS_MOS_WVX', name: '全球水汽云图', shortName: '全球水汽', kind: 'vapor' },
+];
+
+/**
+ * 探测 NSMC 某产品最新图片 URL
+ * 抓取 XML 接口，取第一条 <image> 的 url 与 time。
+ * 返回 { url, time } 或 null
+ */
+async function probeNsmc(xmlName) {
+  if (config.disableExternal) return null;
+  try {
+    const res = await fetch(`https://img.nsmc.org.cn/PORTAL/NSMC/XML/GEOS/${xmlName}.xml`, {
+      signal: AbortSignal.timeout(5000),
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    });
+    if (!res.ok) return null;
+    const text = await res.text();
+    const m = text.match(/<image\s+time="([^"]+)"[^>]*url="([^"]+)"/);
+    if (!m) return null;
+    let url = m[2];
+    // 补全协议头（XML 里是 //img.nsmc.org.cn/...）
+    if (url.startsWith('//')) url = 'https:' + url;
+    return { url, time: m[1] };
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------- NICT 全球全圆盘图层
 
 /**
@@ -97,76 +141,6 @@ async function probeNictGlobal() {
   } catch {
     return null;
   }
-}
-
-// ---------------------------------------------------------------- 中央气象台图层
-
-/**
- * 风云四号 B 星真彩色（15 分钟一张）与全国雷达拼图（6 分钟一张）
- * 公开页面会滚动更新文件名时间戳，这里探测「最近可用时间点」。
- */
-function nmcLayers() {
-  return [
-    {
-      id: 'fy4_truecolor',
-      name: '风云四号真彩色',
-      shortName: '真彩（风云）',
-      kind: 'truecolor',
-      source: '中央气象台',
-      probe: 'fy4',
-    },
-    {
-      id: 'radar_mosaic',
-      name: '全国雷达拼图',
-      shortName: '雷达拼图',
-      kind: 'radar',
-      source: '中央气象台',
-      probe: 'radar',
-    },
-  ];
-}
-
-// ---------------------------------------------------------------- 时间探测
-
-/**
- * 探测中央气象台图片的「最近可用时间点」
- * 策略：按分钟粒度向前回退尝试，命中 200 即返回。
- * 探测失败时返回 null（前端展示「暂不可用」），不影响其他图层。
- */
-async function probeNmc(prefix, { base, pattern, minBackMin = 0, maxBackMin = 120, stepMin = 6, ext = '.jpg' }) {
-  if (config.disableExternal) return null;
-  const now = Date.now();
-  const candidate = (backMin) => {
-    const d = new Date(now - backMin * 60000);
-    const pad = (n) => String(n).padStart(2, '0');
-    const stamp = `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00000`;
-    const folder = `${stamp.slice(0, 8)}`;
-    const file = pattern.replace('{stamp}', stamp).replace('{folder}', folder);
-    return `${base}/${prefix}/${file}`;
-  };
-  for (let back = minBackMin; back <= maxBackMin; back += stepMin) {
-    const url = candidate(back);
-    try {
-      const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(2000) });
-      if (res.ok) return url;
-    } catch {
-      /* 继续回退 */
-    }
-  }
-  return null;
-}
-
-/**
- * 探测风云四号真彩色与雷达拼图的最新可用图片
- */
-export async function probeNmcLayers() {
-  const results = {};
-  // 说明：中央气象台公开资源的真实路径仍在校准中（路径会不定期调整），
-  // 当前探测命中率低且耗时，故默认跳过，直接返回「暂不可用」；
-  // 待校准到稳定路径后再启用 probeNmc 探测（见下方注释的探测代码）。
-  results.radar = null;
-  results.fy4 = null;
-  return results;
 }
 
 // ---------------------------------------------------------------- 对外
@@ -250,25 +224,30 @@ export async function getMapLayers() {
       };
     })
   );
-  const nmcProbe = await probeNmcLayers();
-  const nmc = nmcLayers().map((l) => {
-    const url = l.probe === 'radar' ? nmcProbe.radar : nmcProbe.fy4;
+  // NICT 向日葵全圆盘图（全球视角，备用）
+  const nict = await probeNictGlobal();
+
+  // NSMC 国家卫星气象中心全球云图（国内源，优先）
+  const nsmcProbe = await Promise.all(NSMC_LAYERS.map((l) => probeNsmc(l.xml)));
+  const nsmcLayers = NSMC_LAYERS.map((l, i) => {
+    const p = nsmcProbe[i];
     return {
       id: l.id,
       name: l.name,
       shortName: l.shortName,
       kind: l.kind,
-      source: l.source,
-      region: 'china',
-      url,
-      available: !!url,
-      tile: false, // 整图叠加，非瓦片
+      source: '国家卫星气象中心',
+      region: 'global',
+      url: p ? `/api/map/nsmc?src=${encodeURIComponent(p.url)}` : null,
+      time: p ? p.time : null,
+      available: !!p,
+      tile: false,
+      legend: '静止卫星全球云图（10.8µm 红外 / 6.2µm 水汽）',
     };
   });
 
-  // NICT 向日葵全圆盘图（全球视角）
-  const nict = await probeNictGlobal();
   const globalLayers = [
+    ...nsmcLayers,
     {
       id: 'himawari_global',
       name: '向日葵全圆盘云图（全球）',
@@ -287,7 +266,7 @@ export async function getMapLayers() {
   const payload = {
     generated_at: new Date(now).toISOString(),
     dates,
-    layers: [...giibs, ...nmc, ...globalLayers],
+    layers: [...giibs, ...globalLayers],
   };
   layersCache = { expiresAt: now + LAYERS_CACHE_TTL, payload };
   return payload;

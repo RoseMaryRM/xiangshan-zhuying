@@ -73,6 +73,22 @@
 
     <!-- 全球地图视图（懒加载：切到该视图时才加载图片） -->
     <view v-show="view === 'global'" class="section">
+      <!-- 全球区图层切换（NSMC 国内源优先） -->
+      <scroll-view scroll-x class="layer-bar" :show-scrollbar="false">
+        <view class="layer-row">
+          <view
+            v-for="l in globalLayers"
+            :key="l.id"
+            class="layer-chip"
+            :class="{ active: globalActiveId === l.id }"
+            @tap="selectGlobalLayer(l)"
+          >
+            <text class="chip-text">{{ l.shortName }}</text>
+            <text v-if="l.available === false" class="chip-badge">暂无</text>
+          </view>
+        </view>
+      </scroll-view>
+
       <view class="info-bar">
         <text class="info-text">{{ globalLayer.name }} · {{ globalLayer.source }}</text>
         <text v-if="globalLayer.time" class="info-date">{{ globalLayer.time }}</text>
@@ -95,8 +111,8 @@
     </view>
 
     <view class="tip-note">
-      <text>云图数据来自 NASA GIBS / NICT 向日葵 8 号，底图请以高德/腾讯等合规地图为准。</text>
-      <text>中国区瓦片首次加载后缓存到本地，二次访问明显加速；全球云图切换时按需加载。</text>
+      <text>云图数据来自国家卫星气象中心（NSMC）/ NASA GIBS / NICT 向日葵 8 号，底图请以高德/腾讯等合规地图为准。</text>
+      <text>全球云图默认加载国内源（国家卫星气象中心），加载更快；中国区瓦片缓存到本地。</text>
     </view>
   </view>
 </template>
@@ -120,8 +136,12 @@ const chinaCenter = ref({ lon: 105, lat: 35 }) // 中国中心
 // 中国区图层（region === 'china'）
 const chinaLayers = computed(() => layers.value.filter((l) => l.region === 'china'))
 
-// 全球区图层（region === 'global'）
-const globalLayer = computed(() => layers.value.find((l) => l.region === 'global') || {})
+// 全球区图层（region === 'global'），默认选第一个可用的（NSMC 国内源优先）
+const globalLayers = computed(() => layers.value.filter((l) => l.region === 'global'))
+const globalActiveId = ref('')
+const globalLayer = computed(
+  () => globalLayers.value.find((l) => l.id === globalActiveId.value) || globalLayers.value[0] || {}
+)
 
 const chinaActiveLayer = computed(
   () => chinaLayers.value.find((l) => l.id === chinaActiveId.value) || chinaLayers.value[0] || {}
@@ -183,6 +203,15 @@ function chinaReset() {
 
 function onTileError() {}
 
+// 切换全球区图层
+function selectGlobalLayer(l) {
+  if (l.available === false) {
+    uni.showToast({ title: '该图层暂无数据', icon: 'none' })
+    return
+  }
+  globalActiveId.value = l.id
+}
+
 // 切换视图：切到「全球」时才懒加载全球云图
 function switchView(v) {
   view.value = v
@@ -198,6 +227,9 @@ async function loadLayers() {
     layers.value = res.layers || []
     const first = chinaLayers.value.find((l) => l.available !== false)
     if (first) chinaActiveId.value = first.id
+    // 全球区默认选第一个可用的（NSMC 国内源优先）
+    const firstGlobal = globalLayers.value.find((l) => l.available !== false)
+    if (firstGlobal) globalActiveId.value = firstGlobal.id
     // 进入页面即并发预热当前视野瓦片，让 <image> 后续请求直接命中本地缓存
     warmChinaTiles()
   } catch (e) {
