@@ -36,6 +36,7 @@
     {
       "path": "pages/lightpollution/lightpollution",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "光污染地图"
       }
     },

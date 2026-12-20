@@ -30,8 +30,19 @@
       </view>
     </view>
 
+    <!-- 自定义导航栏（返回 + 标题） -->
+    <view class="nav-bar" :style="{ paddingTop: statusBarHeight + 'px' }">
+      <view class="nav-inner">
+        <view class="nav-back" @tap="goBack">
+          <text class="nav-back-icon">‹</text>
+        </view>
+        <text class="nav-title">光污染地图</text>
+        <view class="nav-placeholder" />
+      </view>
+    </view>
+
     <!-- 顶部悬浮层：定位 + 等级 + 图层切换 -->
-    <view class="top-overlay">
+    <view class="top-overlay" :style="{ top: (statusBarHeight + 56) + 'px' }">
       <view class="loc-bar">
         <view class="loc-info" @tap="locate">
           <text class="loc-icon">📍</text>
@@ -158,6 +169,7 @@ const center = ref({ lon: 105, lat: 35 }) // 默认中国中心
 // 动态瓦片覆盖范围：根据屏幕尺寸计算，确保全屏铺满
 // 移动端约 375px → span=1（3×3=768px）；桌面大屏 → span=2~3
 const screenW = ref(375)
+const statusBarHeight = ref(0) // 状态栏安全区高度（自定义导航用）
 const span = computed(() => {
   const w = screenW.value
   if (w <= 500) return 1 // 3×3
@@ -331,11 +343,12 @@ async function load() {
 }
 
 onMounted(() => {
-  // 获取屏幕宽度，动态决定瓦片覆盖范围
+  // 获取屏幕宽度 + 状态栏安全区高度
   try {
     const info = uni.getSystemInfoSync()
     const w = (info.windowWidth || 375)
     screenW.value = w
+    statusBarHeight.value = info.statusBarHeight || 0
   } catch {
     screenW.value = 375
   }
@@ -351,6 +364,10 @@ onUnmounted(() => {
     document.removeEventListener('keydown', gesture.keydown)
   }
 })
+
+function goBack() {
+  uni.navigateBack({})
+}
 </script>
 
 <style lang="scss" scoped>
@@ -359,6 +376,47 @@ onUnmounted(() => {
   inset: 0;
   background: #0a0c14;
   overflow: hidden;
+}
+
+/* ============ 自定义导航栏 ============ */
+.nav-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  background: rgba(10, 12, 20, 0.7);
+  backdrop-filter: blur(8px);
+}
+.nav-inner {
+  display: flex;
+  align-items: center;
+  height: 88rpx;
+  padding: 0 16rpx;
+}
+.nav-back {
+  width: 72rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nav-back-icon {
+  font-size: 56rpx;
+  color: #fff;
+  line-height: 1;
+  font-weight: 300;
+}
+.nav-title {
+  flex: 1;
+  text-align: center;
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #fff;
+}
+.nav-placeholder {
+  width: 72rpx;
+  height: 72rpx;
 }
 
 /* ============ 全屏地图底图 ============ */
@@ -409,7 +467,6 @@ onUnmounted(() => {
 /* ============ 顶部悬浮层 ============ */
 .top-overlay {
   position: absolute;
-  top: 20rpx;
   left: 20rpx;
   right: 120rpx;
   z-index: 20;
@@ -745,7 +802,7 @@ onUnmounted(() => {
 /* ============ 操作提示 ============ */
 .gesture-hint {
   position: absolute;
-  top: 20rpx;
+  bottom: 20rpx;
   right: 20rpx;
   z-index: 20;
   background: rgba(0, 0, 0, 0.5);
