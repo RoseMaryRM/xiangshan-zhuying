@@ -1,12 +1,25 @@
 <template>
   <view class="page">
-    <!-- 中国地图区（优先加载） -->
-    <view class="section">
-      <view class="section-head">
-        <text class="section-title">中国地图</text>
-        <text class="section-sub">优先加载 · 本地缓存</text>
+    <!-- 顶部视图切换（中国 / 全球） -->
+    <view class="view-switch">
+      <view
+        class="switch-tab"
+        :class="{ active: view === 'china' }"
+        @tap="switchView('china')"
+      >
+        <text class="switch-text">中国地图</text>
       </view>
+      <view
+        class="switch-tab"
+        :class="{ active: view === 'global' }"
+        @tap="switchView('global')"
+      >
+        <text class="switch-text">全球地图</text>
+      </view>
+    </view>
 
+    <!-- 中国地图视图（默认，优先加载） -->
+    <view v-show="view === 'china'" class="section">
       <!-- 中国区图层切换 -->
       <scroll-view scroll-x class="layer-bar" :show-scrollbar="false">
         <view class="layer-row">
@@ -58,13 +71,8 @@
       </view>
     </view>
 
-    <!-- 全球地图区（后加载） -->
-    <view class="section">
-      <view class="section-head">
-        <text class="section-title">全球地图</text>
-        <text class="section-sub">向日葵 8 号全圆盘</text>
-      </view>
-
+    <!-- 全球地图视图（懒加载：切到该视图时才加载图片） -->
+    <view v-show="view === 'global'" class="section">
       <view class="info-bar">
         <text class="info-text">{{ globalLayer.name }} · {{ globalLayer.source }}</text>
         <text v-if="globalLayer.time" class="info-date">{{ globalLayer.time }}</text>
@@ -75,17 +83,20 @@
           <text class="tip-title">全球云图暂不可用</text>
         </view>
         <image
-          v-else
+          v-else-if="globalLoaded"
           class="global-img"
           :src="globalLayer.url"
           mode="aspectFit"
         />
+        <view v-else class="map-tip">
+          <text class="tip-title">全球云图加载中…</text>
+        </view>
       </view>
     </view>
 
     <view class="tip-note">
       <text>云图数据来自 NASA GIBS / NICT 向日葵 8 号，底图请以高德/腾讯等合规地图为准。</text>
-      <text>中国区瓦片首次加载后缓存到本地，二次访问明显加速。</text>
+      <text>中国区瓦片首次加载后缓存到本地，二次访问明显加速；全球云图切换时按需加载。</text>
     </view>
   </view>
 </template>
@@ -96,6 +107,9 @@ import { fetchMapLayers } from '../../api/weather'
 
 const TILE = 256
 const SPAN = 1 // 中国区半边跨度，共 3×3 块瓦片（减量加速）
+
+const view = ref('china') // 当前视图：china / global
+const globalLoaded = ref(false) // 全球图是否已触发加载（懒加载）
 
 const layers = ref([])
 const chinaActiveId = ref('himawari_ir')
@@ -168,6 +182,14 @@ function chinaReset() {
 
 function onTileError() {}
 
+// 切换视图：切到「全球」时才懒加载全球云图
+function switchView(v) {
+  view.value = v
+  if (v === 'global' && !globalLoaded.value) {
+    globalLoaded.value = true
+  }
+}
+
 async function loadLayers() {
   chinaLoading.value = true
   try {
@@ -188,6 +210,33 @@ onMounted(loadLayers)
 <style lang="scss" scoped>
 .page {
   padding: 24rpx;
+}
+
+/* 顶部视图切换 */
+.view-switch {
+  display: flex;
+  background: #eef1f6;
+  border-radius: 16rpx;
+  padding: 6rpx;
+  margin-bottom: 20rpx;
+}
+.switch-tab {
+  flex: 1;
+  text-align: center;
+  padding: 14rpx 0;
+  border-radius: 12rpx;
+}
+.switch-tab.active {
+  background: #fff;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+}
+.switch-text {
+  font-size: 28rpx;
+  color: #4b5563;
+}
+.switch-tab.active .switch-text {
+  color: #2f6fed;
+  font-weight: 600;
 }
 
 .section {
