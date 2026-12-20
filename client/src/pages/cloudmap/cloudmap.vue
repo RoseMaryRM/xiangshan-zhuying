@@ -46,19 +46,32 @@
         <text v-if="chinaActiveLayer.date" class="info-date">{{ chinaActiveLayer.date }}</text>
       </view>
 
-      <view class="map-wrap">
+      <view
+        class="map-wrap"
+        @touchstart="gesture.touchstart"
+        @touchmove="gesture.touchmove"
+        @touchend="gesture.touchend"
+        @touchcancel="gesture.touchend"
+        @mousedown="gesture.mousedown"
+        @mousemove="gesture.mousemove"
+        @mouseup="gesture.mouseup"
+        @mouseleave="gesture.mouseleave"
+        @wheel="gesture.wheel"
+      >
         <view v-if="chinaLoading" class="map-tip">正在加载中国云图…</view>
         <view v-else-if="!chinaActiveLayer.available" class="map-tip">
           <text class="tip-title">该图层当前暂无数据</text>
           <text class="tip-sub">{{ chinaActiveLayer.legend || '请尝试其他图层' }}</text>
         </view>
-        <!-- 整图模式（国内源 NSMC，CSS 缩放，平滑不卡） -->
+        <!-- 整图模式（国内源 NSMC，CSS 缩放+平移，平滑不卡） -->
         <view v-else-if="chinaActiveLayer.tile === false" class="single-img-wrap">
           <image
             class="single-img"
             :src="chinaActiveLayer.url"
             mode="aspectFit"
-            :style="{ transform: 'scale(' + chinaImgScale + ')' }"
+            :style="{
+              transform: 'translate(' + chinaImgOffset.x + 'px,' + chinaImgOffset.y + 'px) scale(' + chinaImgScale + ')',
+            }"
           />
         </view>
         <!-- 瓦片模式（NASA GIBS，网格拼接） -->
@@ -75,6 +88,9 @@
         </view>
         <view class="legend">
           <text class="legend-text">{{ chinaActiveLayer.legend }}</text>
+        </view>
+        <view class="gesture-hint">
+          <text class="gesture-hint-text">拖动平移 · 双指/滚轮缩放</text>
         </view>
       </view>
 
@@ -135,6 +151,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { fetchMapLayers } from '../../api/weather'
+import { createMapGesture } from '../../utils/mapGesture'
 
 const TILE = 256
 const SPAN = 1 // 中国区半边跨度，共 3×3 块瓦片（减量加速）
@@ -147,6 +164,7 @@ const chinaActiveId = ref('nsmc_china_ir') // 默认国内整图源（不卡顿�
 const chinaLoading = ref(false)
 const chinaZoom = ref(3)
 const chinaImgScale = ref(1.6) // 整图模式缩放倍数（放大中国区域）
+const chinaImgOffset = ref({ x: 0, y: 0 }) // 整图模式拖动平移偏移（px）
 const chinaCenter = ref({ lon: 105, lat: 35 }) // 中国中心
 
 // 中国区图层（region === 'china'）
@@ -225,8 +243,47 @@ function chinaZoomOut() {
 function chinaReset() {
   chinaZoom.value = 3
   chinaImgScale.value = 1.6
+  chinaImgOffset.value = { x: 0, y: 0 }
   chinaCenter.value = { lon: 105, lat: 35 }
 }
+
+// ---------------------------------------------------------------- 手势缩放 / 拖动（中国区）
+
+/** 拖动平移：整图模式改 offset；瓦片模式改 center */
+function onPan(dx, dy) {
+  if (chinaActiveLayer.value.tile === false) {
+    // 整图模式：直接累加偏移（限制范围避免拖出太多）
+    const max = 400
+    chinaImgOffset.value = {
+      x: Math.max(-max, Math.min(max, chinaImgOffset.value.x + dx)),
+      y: Math.max(-max, Math.min(max, chinaImgOffset.value.y + dy)),
+    }
+  } else {
+    // 瓦片模式：像素位移 → 经纬度偏移
+    const z = chinaZoom.value
+    const worldPx = 256 * Math.pow(2, z)
+    const dLon = -(dx / worldPx) * 360
+    const dLat = (dy / worldPx) * 360 * Math.cos((chinaCenter.value.lat * Math.PI) / 180)
+    chinaCenter.value = {
+      lon: chinaCenter.value.lon + dLon,
+      lat: Math.max(-85, Math.min(85, chinaCenter.value.lat + dLat)),
+    }
+  }
+}
+
+/** 缩放：整图模式改 scale；瓦片模式改 zoom */
+function onZoom(factor, _pt) {
+  if (chinaActiveLayer.value.tile === false) {
+    const next = chinaImgScale.value * factor
+    if (next >= 1 && next <= 4) chinaImgScale.value = next
+  } else {
+    const cur = chinaZoom.value
+    const next = Math.round(cur + Math.log2(factor))
+    if (next >= 2 && next <= 7) chinaZoom.value = next
+  }
+}
+
+const gesture = createMapGesture({ onPan, onZoom })
 
 function onTileError() {}
 
@@ -423,6 +480,23 @@ onMounted(loadLayers)
   background: #10141f;
   border-radius: 24rpx;
   overflow: hidden;
+  cursor: grab;
+}
+.map-wrap:active {
+  cursor: grabbing;
+}
+.gesture-hint {
+  position: absolute;
+  top: 16rpx;
+  right: 16rpx;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 20rpx;
+  padding: 6rpx 16rpx;
+  z-index: 5;
+}
+.gesture-hint-text {
+  color: #aab2cc;
+  font-size: 20rpx;
 }
 .map-tip {
   position: absolute;
@@ -453,7 +527,8 @@ onMounted(loadLayers)
 .single-img {
   width: 100%;
   height: 100%;
-  transition: transform 0.25s ease;
+  /* 拖动跟手，缩放轻微过渡；用短过渡兼顾两者 */
+  transition: transform 0.08s linear;
 }
 
 .tile-grid {

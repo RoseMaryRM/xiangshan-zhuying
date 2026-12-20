@@ -49,7 +49,18 @@
     </scroll-view>
 
     <!-- 地图 -->
-    <view class="map-wrap">
+    <view
+      class="map-wrap"
+      @touchstart="gesture.touchstart"
+      @touchmove="gesture.touchmove"
+      @touchend="gesture.touchend"
+      @touchcancel="gesture.touchend"
+      @mousedown="gesture.mousedown"
+      @mousemove="gesture.mousemove"
+      @mouseup="gesture.mouseup"
+      @mouseleave="gesture.mouseleave"
+      @wheel="gesture.wheel"
+    >
       <view v-if="loading" class="map-tip">正在加载夜间灯光图…</view>
       <view v-else class="tile-grid" :style="{ width: gridSize + 'px', height: gridSize + 'px' }">
         <image
@@ -67,6 +78,9 @@
       </view>
       <view class="legend">
         <text class="legend-text">{{ activeLayer.legend || 'NASA VIIRS 夜间灯光' }}</text>
+      </view>
+      <view class="gesture-hint">
+        <text class="gesture-hint-text">拖动平移 · 双指/滚轮缩放</text>
       </view>
     </view>
 
@@ -109,6 +123,7 @@ import { ref, computed, onMounted } from 'vue'
 import { fetchLightLayers, fetchLightLevel } from '../../api/lightPollution'
 import { reverseGeocode } from '../../api/geo'
 import { useWeatherStore } from '../../stores/weather'
+import { createMapGesture } from '../../utils/mapGesture'
 
 const TILE = 256
 const SPAN = 1 // 3×3 瓦片
@@ -197,6 +212,38 @@ function reset() {
   zoom.value = 4
   center.value = { lon: 105, lat: 35 }
 }
+
+// ---------------------------------------------------------------- 手势缩放 / 拖动
+
+// 当前地图容器尺寸（用于像素→经纬度换算；rpx 转 px 约 0.5，750rpx 设计稿）
+const MAP_WIDTH_PX = 351 // 约 702rpx 内容区宽（屏幕 750rpx 减去 48rpx padding）
+const MAP_HEIGHT_PX = 320 // 约 640rpx 高
+
+/** 拖动平移：把屏幕像素位移换算成经纬度偏移 */
+function onPan(dx, dy) {
+  const z = zoom.value
+  // 世界像素尺寸（Web Mercator，256 基础）
+  const worldPx = 256 * Math.pow(2, z)
+  // 每像素对应的经纬度：经度方向 360° 铺满 worldPx；纬度方向按墨卡托缩放
+  const dLon = -(dx / worldPx) * 360
+  // 纬度：近似按经度等比例（当前视野内足够精确）
+  const dLat = (dy / worldPx) * 360 * Math.cos((center.value.lat * Math.PI) / 180)
+  center.value = {
+    lon: center.value.lon + dLon,
+    lat: Math.max(-85, Math.min(85, center.value.lat + dLat)),
+  }
+}
+
+/** 缩放：捏合/滚轮因子缩放 zoom */
+function onZoom(factor, _pt) {
+  const cur = zoom.value
+  const next = Math.round(cur + Math.log2(factor))
+  if (next >= 2 && next <= 8) {
+    zoom.value = next
+  }
+}
+
+const gesture = createMapGesture({ onPan, onZoom })
 
 /** 经纬度定位（复用 uni.getLocation） */
 function locate() {
@@ -411,6 +458,22 @@ onMounted(load)
   background: #0a0c14;
   border-radius: 24rpx;
   overflow: hidden;
+  cursor: grab;
+}
+.map-wrap:active {
+  cursor: grabbing;
+}
+.gesture-hint {
+  position: absolute;
+  top: 16rpx;
+  right: 16rpx;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 20rpx;
+  padding: 6rpx 16rpx;
+}
+.gesture-hint-text {
+  color: #aab2cc;
+  font-size: 20rpx;
 }
 .map-tip {
   position: absolute;

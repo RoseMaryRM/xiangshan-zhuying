@@ -1,0 +1,124 @@
+/**
+ * utils/mapGesture.js —— 地图手势缩放 / 拖动工具（双端通用）
+ *
+ * 统一处理移动端（touch）与桌面端（mouse/wheel）的地图交互：
+ *  - 单指 / 鼠标拖动 → 平移（回调 onPan(dx, dy)）
+ *  - 双指捏合 / 鼠标滚轮 → 缩放（回调 onZoom(scale, center)）
+ *  - 双击 / 双指点击 → 快速放大（回调 onDoubleTap()）
+ *
+ * 用法：在页面里调用 createMapGesture({ onPan, onZoom, onDoubleTap })，
+ * 得到 { touchstart, touchmove, touchend, mousedown, wheel } 事件处理器，
+ * 绑定到地图容器上即可。
+ */
+
+export function createMapGesture(handlers = {}) {
+  const { onPan, onZoom, onDoubleTap } = handlers
+
+  // 触摸状态
+  let touches = [] // 当前触点快照
+  let pinchDist = 0 // 上一次双指间距
+  let lastTapTime = 0
+  let lastTapPos = null
+
+  // 鼠标拖动状态
+  let dragging = false
+  let lastMouse = null
+
+  // ---------------------------------------------------------------- 触摸事件
+
+  function touchstart(e) {
+    const list = (e.touches || []).map((t) => ({ x: t.clientX, y: t.clientY }))
+    touches = list
+    if (list.length === 2) {
+      pinchDist = dist(list[0], list[1])
+    }
+    // 双击检测
+    if (list.length === 1) {
+      const now = Date.now()
+      const p = list[0]
+      if (lastTapPos && now - lastTapTime < 300 && Math.abs(p.x - lastTapPos.x) < 20 && Math.abs(p.y - lastTapPos.y) < 20) {
+        if (onDoubleTap) onDoubleTap(p)
+        lastTapTime = 0
+        lastTapPos = null
+      } else {
+        lastTapTime = now
+        lastTapPos = p
+      }
+    }
+  }
+
+  function touchmove(e) {
+    const list = (e.touches || []).map((t) => ({ x: t.clientX, y: t.clientY }))
+    if (!touches.length) {
+      touches = list
+      return
+    }
+    const prev = touches
+    touches = list
+
+    if (list.length === 2 && prev.length === 2) {
+      // 双指捏合缩放
+      const d = dist(list[0], list[1])
+      const ratio = d / (pinchDist || d)
+      const cx = (list[0].x + list[1].x) / 2
+      const cy = (list[0].y + list[1].y) / 2
+      if (onZoom) onZoom(ratio, { x: cx, y: cy })
+      pinchDist = d
+    } else if (list.length === 1 && prev.length === 1) {
+      // 单指拖动
+      const dx = list[0].x - prev[0].x
+      const dy = list[0].y - prev[0].y
+      if (onPan) onPan(dx, dy)
+    }
+  }
+
+  function touchend(e) {
+    const remaining = (e.touches || []).length
+    if (remaining === 0) {
+      touches = []
+      pinchDist = 0
+    } else if (remaining === 1) {
+      touches = (e.touches || []).map((t) => ({ x: t.clientX, y: t.clientY }))
+      pinchDist = 0
+    }
+  }
+
+  // ---------------------------------------------------------------- 鼠标事件（桌面端）
+
+  function mousedown(e) {
+    dragging = true
+    lastMouse = { x: e.clientX, y: e.clientY }
+  }
+
+  function mousemove(e) {
+    if (!dragging || !lastMouse) return
+    const dx = e.clientX - lastMouse.x
+    const dy = e.clientY - lastMouse.y
+    lastMouse = { x: e.clientX, y: e.clientY }
+    if (onPan) onPan(dx, dy)
+  }
+
+  function mouseup() {
+    dragging = false
+    lastMouse = null
+  }
+
+  function mouseleave() {
+    dragging = false
+    lastMouse = null
+  }
+
+  // 鼠标滚轮缩放
+  function wheel(e) {
+    const delta = e.deltaY || e.detail || 0
+    if (!delta) return
+    const factor = delta > 0 ? 0.9 : 1.1 // 向下滚缩小，向上滚放大
+    if (onZoom) onZoom(factor, { x: e.clientX, y: e.clientY })
+  }
+
+  return { touchstart, touchmove, touchend, mousedown, mousemove, mouseup, mouseleave, wheel }
+}
+
+function dist(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y)
+}
