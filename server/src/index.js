@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { config } from './config.js';
+import { getMapLayers } from './services/mapLayers.js';
 
 const app = createApp();
 const server = app.listen(config.port, config.host, () => {
@@ -16,6 +17,13 @@ const server = app.listen(config.port, config.host, () => {
     console.log(`xiangshan-zhuying-server listening on ${base}`);
   }
 });
+
+// 预热云图图层（后台探测 GIBS 可用日期并写入缓存，避免首次请求阻塞前端）
+if (!config.disableExternal) {
+  getMapLayers().catch(() => {
+    /* 预热失败不影响主流程 */
+  });
+}
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

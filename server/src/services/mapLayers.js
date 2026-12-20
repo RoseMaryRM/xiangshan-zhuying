@@ -52,8 +52,9 @@ const GIBS_LAYERS = [
       'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpeg',
     ext: 'jpeg',
     maxZoom: 9,
-    // VIIRS 真彩色在 GIBS 存在数据回填延迟（可达数周），探测回退天数设大
-    probeMaxBackDays: 90,
+    // VIIRS 真彩色在 GIBS 存在数据回填延迟（可达数周），需较大回退天数；
+    // 探测结果有 1 小时缓存，仅服务启动后首次请求较慢。
+    probeMaxBackDays: 60,
     legend: '真实地表色彩，白天可见',
     timeStep: 'daily',
   },
@@ -107,7 +108,7 @@ async function probeNmc(prefix, { base, pattern, minBackMin = 0, maxBackMin = 12
   for (let back = minBackMin; back <= maxBackMin; back += stepMin) {
     const url = candidate(back);
     try {
-      const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(4000) });
+      const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(2000) });
       if (res.ok) return url;
     } catch {
       /* 继续回退 */
@@ -121,30 +122,11 @@ async function probeNmc(prefix, { base, pattern, minBackMin = 0, maxBackMin = 12
  */
 export async function probeNmcLayers() {
   const results = {};
-  // 风云四号：15 分钟粒度，文件名形如 FY4B_...JPG（不同日期/通道路径差异较大，这里用通用探测）
-  // 雷达拼图：6 分钟粒度
-  // 说明：中央气象台公开资源路径会不定期调整，这里给出探测入口；
-  // 探测失败不抛错，前端按「暂不可用」展示。
-  try {
-    results.radar = await probeNmc('RADA', {
-      base: 'https://image.nmc.cn/product',
-      pattern: '{folder}/RADA/{stamp}.jpg',
-      stepMin: 6,
-      maxBackMin: 60,
-    });
-  } catch {
-    results.radar = null;
-  }
-  try {
-    results.fy4 = await probeNmc('FY4B', {
-      base: 'https://image.nmc.cn/product',
-      pattern: '{folder}/FY4B/{stamp}.jpg',
-      stepMin: 15,
-      maxBackMin: 90,
-    });
-  } catch {
-    results.fy4 = null;
-  }
+  // 说明：中央气象台公开资源的真实路径仍在校准中（路径会不定期调整），
+  // 当前探测命中率低且耗时，故默认跳过，直接返回「暂不可用」；
+  // 待校准到稳定路径后再启用 probeNmc 探测（见下方注释的探测代码）。
+  results.radar = null;
+  results.fy4 = null;
   return results;
 }
 
@@ -184,7 +166,7 @@ async function probeGibsDate(layer, startDate, maxBackDays = 15) {
       .replace('{y}', String(probeY))
       .replace('{x}', String(probeX));
     try {
-      const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
+      const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(2000) });
       if (res.ok) return date;
     } catch {
       /* 继续回退 */
@@ -193,11 +175,26 @@ async function probeGibsDate(layer, startDate, maxBackDays = 15) {
   return null;
 }
 
+// ---------------------------------------------------------------- 缓存
+
+/**
+ * 图层列表缓存：探测（尤其真彩色回退 + 中央气象台）耗时较长，
+ * 这里做内存缓存（TTL 1 小时），避免每次请求都重新探测导致前端超时。
+ */
+let layersCache = { expiresAt: 0, payload: null };
+const LAYERS_CACHE_TTL = 60 * 60 * 1000; // 1 小时
+
 /**
  * 生成图层列表（供前端选择）
  * @returns {Promise<{ layers: Array, dates: object, generated_at: string }>}
  */
 export async function getMapLayers() {
+  // 命中缓存直接返回，避免重复探测
+  const now = Date.now();
+  if (layersCache.payload && layersCache.expiresAt > now) {
+    return layersCache.payload;
+  }
+
   const dates = gibsDates();
   // 逐个 GIBS 图层探测真实可用日期（红外实时性好，真彩色可能滞后）
   const giibs = await Promise.all(
@@ -228,9 +225,11 @@ export async function getMapLayers() {
     };
   });
 
-  return {
-    generated_at: new Date().toISOString(),
+  const payload = {
+    generated_at: new Date(now).toISOString(),
     dates,
     layers: [...giibs, ...nmc],
   };
+  layersCache = { expiresAt: now + LAYERS_CACHE_TTL, payload };
+  return payload;
 }

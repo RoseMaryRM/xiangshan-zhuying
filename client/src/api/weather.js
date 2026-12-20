@@ -19,7 +19,7 @@ export function fetchMoonCalendar({ lat, lon, days = 30, date = '', tz }) {
   return http.get('/api/moon', { lat, lon, days, date, tz })
 }
 
-/** 云图图层列表（NASA GIBS / 风云 / 雷达） */
+/** 云图图层列表（NASA GIBS / 风云 / 雷达）—— 首次探测较慢，用长超时 */
 export function fetchMapLayers() {
-  return http.get('/api/map/layers')
+  return http.get('/api/map/layers', null, { timeout: 60000 })
 }
