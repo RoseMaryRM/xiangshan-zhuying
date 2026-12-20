@@ -114,7 +114,7 @@ const globalLoaded = ref(false) // 全球图是否已触发加载（懒加载）
 const layers = ref([])
 const chinaActiveId = ref('himawari_ir')
 const chinaLoading = ref(false)
-const chinaZoom = ref(4)
+const chinaZoom = ref(3)
 const chinaCenter = ref({ lon: 105, lat: 35 }) // 中国中心
 
 // 中国区图层（region === 'china'）
@@ -167,6 +167,7 @@ function selectChinaLayer(l) {
     return
   }
   chinaActiveId.value = l.id
+  warmChinaTiles()
 }
 
 function chinaZoomIn() {
@@ -176,7 +177,7 @@ function chinaZoomOut() {
   if (chinaZoom.value > 2) chinaZoom.value--
 }
 function chinaReset() {
-  chinaZoom.value = 4
+  chinaZoom.value = 3
   chinaCenter.value = { lon: 105, lat: 35 }
 }
 
@@ -197,10 +198,29 @@ async function loadLayers() {
     layers.value = res.layers || []
     const first = chinaLayers.value.find((l) => l.available !== false)
     if (first) chinaActiveId.value = first.id
+    // 进入页面即并发预热当前视野瓦片，让 <image> 后续请求直接命中本地缓存
+    warmChinaTiles()
   } catch (e) {
     uni.showToast({ title: e.message || '云图加载失败', icon: 'none' })
   } finally {
     chinaLoading.value = false
+  }
+}
+
+// 预热中国区当前视野瓦片（后端并行拉取+落盘，加速首次渲染）
+async function warmChinaTiles() {
+  const l = chinaActiveLayer.value
+  if (!l || !l.date || !l.urlTemplate) return
+  const z = chinaZoom.value
+  const { x, y } = lonLatToTile(chinaCenter.value.lon, chinaCenter.value.lat, z)
+  try {
+    await uni.request({
+      url: `/api/map/warm?layer=${l.id}&date=${l.date}&z=${z}&cx=${x}&cy=${y}&span=${SPAN}`,
+      method: 'GET',
+      timeout: 20000,
+    })
+  } catch {
+    // 预热失败不影响主流程（瓦片仍会按需加载）
   }
 }
 

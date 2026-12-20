@@ -164,4 +164,73 @@ router.get('/global', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/map/warm?layer=&date=&z=&cx=&cy=&span=
+ * 批量预热：把以 (cx,cy) 为中心、±span 范围内的瓦片并行拉取并落盘缓存。
+ * 前端进入云图页时调用，让瓦片提前就绪，后续 <image> 请求直接命中本地缓存。
+ */
+router.get('/warm', async (req, res) => {
+  const layer = typeof req.query.layer === 'string' && /^[A-Za-z0-9_]+$/.test(req.query.layer) ? req.query.layer : null;
+  const date = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : null;
+  const z = Number(req.query.z);
+  const cx = Number(req.query.cx);
+  const cy = Number(req.query.cy);
+  const span = Math.min(Number(req.query.span) || 1, 3); // 最多 ±3
+
+  const meta = gibsTileTemplate(layer);
+  if (!meta || !date || !Number.isInteger(z) || z < 0 || z > 12 || !Number.isInteger(cx) || !Number.isInteger(cy)) {
+    return res.status(400).json({ error: '参数无效', code: 'BAD_WARM' });
+  }
+  if (config.disableExternal) {
+    return res.status(503).json({ error: '外部网络已禁用', code: 'EXTERNAL_DISABLED' });
+  }
+
+  const n = Math.pow(2, z);
+  const jobs = [];
+  for (let dy = -span; dy <= span; dy++) {
+    for (let dx = -span; dx <= span; dx++) {
+      const tx = ((cx + dx) % n + n) % n;
+      const ty = cy + dy;
+      if (ty < 0 || ty >= n) continue;
+      const cachePath = path.join(TILE_CACHE_DIR, layer, date, String(z), String(tx), `${ty}.${meta.ext}`);
+      if (fs.existsSync(cachePath)) continue; // 已缓存跳过
+      const url = meta.template
+        .replace('{date}', date)
+        .replace('{z}', String(z))
+        .replace('{y}', String(ty))
+        .replace('{x}', String(tx));
+      jobs.push({ tx, ty, url, cachePath });
+    }
+  }
+
+  // 并行拉取（限并发 6）
+  const results = { total: jobs.length, cached: 0, failed: 0 };
+  const CONCURRENCY = 6;
+  let idx = 0;
+  const worker = async () => {
+    while (idx < jobs.length) {
+      const job = jobs[idx++];
+      try {
+        const upstream = await fetch(job.url, { signal: AbortSignal.timeout(12000) });
+        if (upstream.ok) {
+          const buf = Buffer.from(await upstream.arrayBuffer());
+          fs.mkdirSync(path.dirname(job.cachePath), { recursive: true });
+          const tmp = `${job.cachePath}.${createHash('md5').update(`${Date.now()}-${Math.random()}`).digest('hex').slice(0, 8)}.tmp`;
+          fs.writeFileSync(tmp, buf);
+          fs.renameSync(tmp, job.cachePath);
+          results.cached++;
+        } else {
+          results.failed++;
+        }
+      } catch {
+        results.failed++;
+      }
+    }
+  };
+  const pool = Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, worker);
+  await Promise.all(pool);
+
+  return res.json(results);
+});
+
 export default router;
