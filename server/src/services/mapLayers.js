@@ -31,6 +31,7 @@ const GIBS_LAYERS = [
     kind: 'infrared',
     source: 'NASA GIBS',
     region: 'china',
+    tile: true,
     matrixSet: 'Level6',
     tileMatrixSet: 'GoogleMapsCompatible_Level6',
     // Himawari AHI Band13 红外（10.4µm），灰度越亮云顶越低/越冷
@@ -48,6 +49,7 @@ const GIBS_LAYERS = [
     kind: 'truecolor',
     source: 'NASA GIBS',
     region: 'china',
+    tile: true,
     matrixSet: 'Level9',
     tileMatrixSet: 'GoogleMapsCompatible_Level9',
     urlTemplate:
@@ -246,6 +248,26 @@ export async function getMapLayers() {
     };
   });
 
+  // 中国区也提供一个 NSMC 整图源（国内 CDN，单张整图，缩放不卡顿）
+  // 复用全球红外彩色图（GEOS 圆盘覆盖中国区域），前端 CSS 放大定位到中国
+  const chinaNsmc = nsmcProbe[0]
+    ? [
+        {
+          id: 'nsmc_china_ir',
+          name: '红外云图（风云卫星）',
+          shortName: '风云·整图',
+          kind: 'infrared',
+          source: '国家卫星气象中心',
+          region: 'china',
+          url: `/api/map/nsmc?src=${encodeURIComponent(nsmcProbe[0].url)}`,
+          time: nsmcProbe[0].time,
+          available: true,
+          tile: false, // 整图，非瓦片
+          legend: '风云静止卫星红外云图（国内源，整图）',
+        },
+      ]
+    : [];
+
   const globalLayers = [
     ...nsmcLayers,
     {
@@ -266,7 +288,7 @@ export async function getMapLayers() {
   const payload = {
     generated_at: new Date(now).toISOString(),
     dates,
-    layers: [...giibs, ...globalLayers],
+    layers: [...giibs, ...chinaNsmc, ...globalLayers],
   };
   layersCache = { expiresAt: now + LAYERS_CACHE_TTL, payload };
   return payload;

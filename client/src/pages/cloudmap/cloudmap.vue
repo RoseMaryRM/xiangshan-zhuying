@@ -47,6 +47,16 @@
           <text class="tip-title">该图层当前暂无数据</text>
           <text class="tip-sub">{{ chinaActiveLayer.legend || '请尝试其他图层' }}</text>
         </view>
+        <!-- 整图模式（国内源 NSMC，CSS 缩放，平滑不卡） -->
+        <view v-else-if="chinaActiveLayer.tile === false" class="single-img-wrap">
+          <image
+            class="single-img"
+            :src="chinaActiveLayer.url"
+            mode="aspectFit"
+            :style="{ transform: 'scale(' + chinaImgScale + ')' }"
+          />
+        </view>
+        <!-- 瓦片模式（NASA GIBS，网格拼接） -->
         <view v-else class="tile-grid" :style="{ width: chinaGridSize + 'px', height: chinaGridSize + 'px' }">
           <image
             v-for="t in chinaTiles"
@@ -65,7 +75,7 @@
 
       <view class="zoom-bar">
         <button class="zoom-btn" @tap="chinaZoomOut">−</button>
-        <text class="zoom-level">{{ chinaZoom }}</text>
+        <text class="zoom-level">{{ chinaActiveLayer.tile === false ? Math.round(chinaImgScale * 100) + '%' : chinaZoom }}</text>
         <button class="zoom-btn" @tap="chinaZoomIn">＋</button>
         <button class="zoom-btn reset" @tap="chinaReset">复位</button>
       </view>
@@ -128,9 +138,10 @@ const view = ref('china') // 当前视图：china / global
 const globalLoaded = ref(false) // 全球图是否已触发加载（懒加载）
 
 const layers = ref([])
-const chinaActiveId = ref('himawari_ir')
+const chinaActiveId = ref('nsmc_china_ir') // 默认国内整图源（不卡顿）
 const chinaLoading = ref(false)
 const chinaZoom = ref(3)
+const chinaImgScale = ref(1.6) // 整图模式缩放倍数（放大中国区域）
 const chinaCenter = ref({ lon: 105, lat: 35 }) // 中国中心
 
 // 中国区图层（region === 'china'）
@@ -187,17 +198,28 @@ function selectChinaLayer(l) {
     return
   }
   chinaActiveId.value = l.id
-  warmChinaTiles()
+  // 只有瓦片图层才需要预热
+  if (l.tile !== false) warmChinaTiles()
 }
 
 function chinaZoomIn() {
-  if (chinaZoom.value < 7) chinaZoom.value++
+  if (chinaActiveLayer.value.tile === false) {
+    // 整图模式：CSS 平滑缩放
+    if (chinaImgScale.value < 4) chinaImgScale.value += 0.3
+  } else {
+    if (chinaZoom.value < 7) chinaZoom.value++
+  }
 }
 function chinaZoomOut() {
-  if (chinaZoom.value > 2) chinaZoom.value--
+  if (chinaActiveLayer.value.tile === false) {
+    if (chinaImgScale.value > 1) chinaImgScale.value -= 0.3
+  } else {
+    if (chinaZoom.value > 2) chinaZoom.value--
+  }
 }
 function chinaReset() {
   chinaZoom.value = 3
+  chinaImgScale.value = 1.6
   chinaCenter.value = { lon: 105, lat: 35 }
 }
 
@@ -225,13 +247,15 @@ async function loadLayers() {
   try {
     const res = await fetchMapLayers()
     layers.value = res.layers || []
-    const first = chinaLayers.value.find((l) => l.available !== false)
+    // 中国区优先选「整图源」（国内 NSMC，不卡顿），其次瓦片源
+    const firstImg = chinaLayers.value.find((l) => l.available !== false && l.tile === false)
+    const first = firstImg || chinaLayers.value.find((l) => l.available !== false)
     if (first) chinaActiveId.value = first.id
     // 全球区默认选第一个可用的（NSMC 国内源优先）
     const firstGlobal = globalLayers.value.find((l) => l.available !== false)
     if (firstGlobal) globalActiveId.value = firstGlobal.id
-    // 进入页面即并发预热当前视野瓦片，让 <image> 后续请求直接命中本地缓存
-    warmChinaTiles()
+    // 只有瓦片图层才预热
+    if (chinaActiveLayer.value.tile !== false) warmChinaTiles()
   } catch (e) {
     uni.showToast({ title: e.message || '云图加载失败', icon: 'none' })
   } finally {
@@ -382,6 +406,20 @@ onMounted(loadLayers)
 }
 .tip-sub {
   font-size: 24rpx;
+}
+
+.single-img-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.single-img {
+  width: 100%;
+  height: 100%;
+  transition: transform 0.25s ease;
 }
 
 .tile-grid {
