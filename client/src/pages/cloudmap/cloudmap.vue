@@ -1,65 +1,91 @@
 <template>
   <view class="page">
-    <!-- 图层选择 -->
-    <scroll-view scroll-x class="layer-bar" :show-scrollbar="false">
-      <view class="layer-row">
-        <view
-          v-for="l in layers"
-          :key="l.id"
-          class="layer-chip"
-          :class="{ active: activeId === l.id }"
-          @tap="selectLayer(l)"
-        >
-          <text class="chip-text">{{ l.shortName }}</text>
-          <text v-if="l.available === false" class="chip-badge">暂无</text>
+    <!-- 中国地图区（优先加载） -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">中国地图</text>
+        <text class="section-sub">优先加载 · 本地缓存</text>
+      </view>
+
+      <!-- 中国区图层切换 -->
+      <scroll-view scroll-x class="layer-bar" :show-scrollbar="false">
+        <view class="layer-row">
+          <view
+            v-for="l in chinaLayers"
+            :key="l.id"
+            class="layer-chip"
+            :class="{ active: chinaActiveId === l.id }"
+            @tap="selectChinaLayer(l)"
+          >
+            <text class="chip-text">{{ l.shortName }}</text>
+            <text v-if="l.available === false" class="chip-badge">暂无</text>
+          </view>
+        </view>
+      </scroll-view>
+
+      <view class="info-bar">
+        <text class="info-text">{{ chinaActiveLayer.name }} · {{ chinaActiveLayer.source }}</text>
+        <text v-if="chinaActiveLayer.date" class="info-date">{{ chinaActiveLayer.date }}</text>
+      </view>
+
+      <view class="map-wrap">
+        <view v-if="chinaLoading" class="map-tip">正在加载中国云图…</view>
+        <view v-else-if="!chinaActiveLayer.available" class="map-tip">
+          <text class="tip-title">该图层当前暂无数据</text>
+          <text class="tip-sub">{{ chinaActiveLayer.legend || '请尝试其他图层' }}</text>
+        </view>
+        <view v-else class="tile-grid" :style="{ width: chinaGridSize + 'px', height: chinaGridSize + 'px' }">
+          <image
+            v-for="t in chinaTiles"
+            :key="t.key"
+            class="tile"
+            :src="t.url"
+            :style="{ left: t.left + 'px', top: t.top + 'px', width: TILE + 'px', height: TILE + 'px' }"
+            mode="aspectFill"
+            @error="onTileError"
+          />
+        </view>
+        <view class="legend">
+          <text class="legend-text">{{ chinaActiveLayer.legend }}</text>
         </view>
       </view>
-    </scroll-view>
 
-    <!-- 说明条 -->
-    <view class="info-bar">
-      <text class="info-text">{{ activeLayer.name }} · {{ activeLayer.source }}</text>
-      <text v-if="activeLayer.date" class="info-date">{{ activeLayer.date }}</text>
+      <view class="zoom-bar">
+        <button class="zoom-btn" @tap="chinaZoomOut">−</button>
+        <text class="zoom-level">{{ chinaZoom }}</text>
+        <button class="zoom-btn" @tap="chinaZoomIn">＋</button>
+        <button class="zoom-btn reset" @tap="chinaReset">复位</button>
+      </view>
     </view>
 
-    <!-- 云图展示区 -->
-    <view class="map-wrap">
-      <view v-if="loading" class="map-tip">正在加载云图…</view>
-
-      <view v-else-if="!activeLayer.available" class="map-tip">
-        <text class="tip-title">该图层当前暂无数据</text>
-        <text class="tip-sub">{{ activeLayer.legend || '请尝试其他图层' }}</text>
+    <!-- 全球地图区（后加载） -->
+    <view class="section">
+      <view class="section-head">
+        <text class="section-title">全球地图</text>
+        <text class="section-sub">向日葵 8 号全圆盘</text>
       </view>
 
-      <view v-else class="tile-grid" :style="{ width: gridSize + 'px', height: gridSize + 'px' }">
+      <view class="info-bar">
+        <text class="info-text">{{ globalLayer.name }} · {{ globalLayer.source }}</text>
+        <text v-if="globalLayer.time" class="info-date">{{ globalLayer.time }}</text>
+      </view>
+
+      <view class="global-wrap">
+        <view v-if="!globalLayer.available" class="map-tip">
+          <text class="tip-title">全球云图暂不可用</text>
+        </view>
         <image
-          v-for="t in tiles"
-          :key="t.key"
-          class="tile"
-          :src="t.url"
-          :style="{ left: t.left + 'px', top: t.top + 'px', width: TILE + 'px', height: TILE + 'px' }"
-          mode="aspectFill"
-          @error="onTileError"
+          v-else
+          class="global-img"
+          :src="globalLayer.url"
+          mode="aspectFit"
         />
       </view>
-
-      <!-- 图例 -->
-      <view class="legend">
-        <text class="legend-text">{{ activeLayer.legend }}</text>
-      </view>
-    </view>
-
-    <!-- 缩放控制 -->
-    <view class="zoom-bar">
-      <button class="zoom-btn" @tap="zoomOut">−</button>
-      <text class="zoom-level">{{ zoom }}</text>
-      <button class="zoom-btn" @tap="zoomIn">＋</button>
-      <button class="zoom-btn reset" @tap="resetView">复位</button>
     </view>
 
     <view class="tip-note">
-      <text>云图数据来自 NASA GIBS / 中央气象台，底图请以高德/腾讯等合规地图为准。</text>
-      <text>提示：红外云图越白代表云顶越冷越高（利于判断云层分布）。</text>
+      <text>云图数据来自 NASA GIBS / NICT 向日葵 8 号，底图请以高德/腾讯等合规地图为准。</text>
+      <text>中国区瓦片首次加载后缓存到本地，二次访问明显加速。</text>
     </view>
   </view>
 </template>
@@ -69,37 +95,37 @@ import { ref, computed, onMounted } from 'vue'
 import { fetchMapLayers } from '../../api/weather'
 
 const TILE = 256
+const SPAN = 1 // 中国区半边跨度，共 3×3 块瓦片（减量加速）
 
 const layers = ref([])
-const activeId = ref('himawari_ir')
-const loading = ref(false)
-const zoom = ref(4)
-const center = ref({ lon: 105, lat: 35 }) // 默认中国中心
+const chinaActiveId = ref('himawari_ir')
+const chinaLoading = ref(false)
+const chinaZoom = ref(4)
+const chinaCenter = ref({ lon: 105, lat: 35 }) // 中国中心
 
-const activeLayer = computed(
-  () => layers.value.find((l) => l.id === activeId.value) || layers.value[0] || {}
+// 中国区图层（region === 'china'）
+const chinaLayers = computed(() => layers.value.filter((l) => l.region === 'china'))
+
+// 全球区图层（region === 'global'）
+const globalLayer = computed(() => layers.value.find((l) => l.region === 'global') || {})
+
+const chinaActiveLayer = computed(
+  () => chinaLayers.value.find((l) => l.id === chinaActiveId.value) || chinaLayers.value[0] || {}
 )
 
-// 瓦片网格半边跨度（中心瓦片周围各扩展多少块）
-const SPAN = 2
+const chinaGridSize = computed(() => (SPAN * 2 + 1) * TILE)
 
-// 网格尺寸（边长瓦片数）
-const GRID_N = computed(() => SPAN * 2 + 1)
-// 网格像素尺寸
-const gridSize = computed(() => GRID_N.value * TILE)
-
-// 计算瓦片网格（中心 ±SPAN 块）
-const tiles = computed(() => {
-  const l = activeLayer.value
+// 中国区瓦片网格（中心 ±SPAN 块，共 3×3）
+const chinaTiles = computed(() => {
+  const l = chinaActiveLayer.value
   if (!l || !l.urlTemplate || l.available === false) return []
-  const z = zoom.value
+  const z = chinaZoom.value
   const n = Math.pow(2, z)
-  const { x, y } = lonLatToTile(center.value.lon, center.value.lat, z)
+  const { x, y } = lonLatToTile(chinaCenter.value.lon, chinaCenter.value.lat, z)
   const out = []
   for (let dy = -SPAN; dy <= SPAN; dy++) {
     for (let dx = -SPAN; dx <= SPAN; dx++) {
-      // Web Mercator 环绕：经度方向可环绕（x 取模），纬度方向越界跳过
-      const tx = ((x + dx) % n + n) % n
+      const tx = ((x + dx) % n + n) % n // Web Mercator 环绕
       const ty = y + dy
       if (ty < 0 || ty >= n) continue
       out.push({
@@ -121,40 +147,38 @@ function lonLatToTile(lon, lat, z) {
   return { x: Math.floor(x), y: Math.floor(y) }
 }
 
-function selectLayer(l) {
+function selectChinaLayer(l) {
   if (l.available === false) {
     uni.showToast({ title: '该图层暂无数据', icon: 'none' })
     return
   }
-  activeId.value = l.id
+  chinaActiveId.value = l.id
 }
 
-function zoomIn() {
-  if (zoom.value < 7) zoom.value++
+function chinaZoomIn() {
+  if (chinaZoom.value < 7) chinaZoom.value++
 }
-function zoomOut() {
-  if (zoom.value > 2) zoom.value--
+function chinaZoomOut() {
+  if (chinaZoom.value > 2) chinaZoom.value--
 }
-function resetView() {
-  zoom.value = 4
-  center.value = { lon: 105, lat: 35 }
+function chinaReset() {
+  chinaZoom.value = 4
+  chinaCenter.value = { lon: 105, lat: 35 }
 }
 
-function onTileError() {
-  // 单个瓦片失败静默忽略
-}
+function onTileError() {}
 
 async function loadLayers() {
-  loading.value = true
+  chinaLoading.value = true
   try {
     const res = await fetchMapLayers()
     layers.value = res.layers || []
-    const first = layers.value.find((l) => l.available !== false)
-    if (first) activeId.value = first.id
+    const first = chinaLayers.value.find((l) => l.available !== false)
+    if (first) chinaActiveId.value = first.id
   } catch (e) {
     uni.showToast({ title: e.message || '云图加载失败', icon: 'none' })
   } finally {
-    loading.value = false
+    chinaLoading.value = false
   }
 }
 
@@ -164,6 +188,25 @@ onMounted(loadLayers)
 <style lang="scss" scoped>
 .page {
   padding: 24rpx;
+}
+
+.section {
+  margin-bottom: 32rpx;
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 16rpx;
+  margin-bottom: 16rpx;
+}
+.section-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1f2430;
+}
+.section-sub {
+  font-size: 22rpx;
+  color: #8a8f99;
 }
 
 .layer-bar {
@@ -217,7 +260,7 @@ onMounted(loadLayers)
 
 .map-wrap {
   position: relative;
-  height: 720rpx;
+  height: 640rpx;
   background: #10141f;
   border-radius: 24rpx;
   overflow: hidden;
@@ -244,10 +287,9 @@ onMounted(loadLayers)
   position: absolute;
   left: 50%;
   top: 50%;
-  /* 网格容器左上角 = 容器中心 - 中心瓦片偏移(SPAN*TILE)，
-     使中心瓦片(t.left=SPAN*TILE)正好落在容器正中心 */
-  margin-left: -640px; /* -(SPAN*TILE) */
-  margin-top: -640px; /* -(SPAN*TILE) */
+  /* 中心瓦片对齐到容器中心：(SPAN*TILE) 偏移 */
+  margin-left: -256px; /* -(SPAN*TILE) */
+  margin-top: -256px;
 }
 .tile {
   position: absolute;
@@ -271,7 +313,7 @@ onMounted(loadLayers)
   align-items: center;
   justify-content: center;
   gap: 20rpx;
-  margin-top: 24rpx;
+  margin-top: 20rpx;
 }
 .zoom-btn {
   width: 80rpx;
@@ -297,11 +339,25 @@ onMounted(loadLayers)
   text-align: center;
 }
 
+.global-wrap {
+  position: relative;
+  height: 640rpx;
+  background: #10141f;
+  border-radius: 24rpx;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.global-img {
+  width: 100%;
+  height: 100%;
+}
+
 .tip-note {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
-  margin-top: 24rpx;
   padding: 20rpx 24rpx;
   background: #f0f4ff;
   border-radius: 16rpx;

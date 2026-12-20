@@ -115,4 +115,53 @@ router.get('/tile', async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------- 全球全圆盘图代理
+
+/**
+ * GET /api/map/global?src=<encodeURIComponent(nictUrl)>
+ * 代理并缓存 NICT 向日葵全圆盘图（全球视角）。
+ * 命中本地缓存直接返回，否则转发上游并落盘。
+ */
+router.get('/global', async (req, res) => {
+  const src = typeof req.query.src === 'string' ? req.query.src : '';
+  // 仅允许 NICT himawari 域名，防止 SSRF
+  if (!src || !/^https:\/\/himawari8\.nict\.go\.jp\//.test(src)) {
+    return res.status(400).json({ error: '非法图片源', code: 'BAD_SRC' });
+  }
+
+  // 用 URL 哈希作为缓存文件名
+  const cacheName = `${createHash('md5').update(src).digest('hex')}.png`;
+  const cachePath = path.join(TILE_CACHE_DIR, 'global', cacheName);
+
+  if (fs.existsSync(cachePath)) {
+    res.set('Content-Type', 'image/png');
+    res.set('Cache-Control', 'public, max-age=1800');
+    return res.sendFile(cachePath);
+  }
+
+  if (config.disableExternal) {
+    return res.status(503).json({ error: '外部网络已禁用', code: 'EXTERNAL_DISABLED' });
+  }
+
+  try {
+    const upstream = await fetch(src, { signal: AbortSignal.timeout(15000) });
+    if (!upstream.ok) {
+      return res.status(upstream.status).json({ error: '上游图片不可用', code: 'IMG_UPSTREAM' });
+    }
+    const buf = Buffer.from(await upstream.arrayBuffer());
+
+    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+    const tmp = `${cachePath}.${createHash('md5').update(`${Date.now()}-${Math.random()}`).digest('hex').slice(0, 8)}.tmp`;
+    fs.writeFileSync(tmp, buf);
+    fs.renameSync(tmp, cachePath);
+
+    res.set('Content-Type', 'image/png');
+    res.set('Cache-Control', 'public, max-age=1800');
+    return res.send(buf);
+  } catch (err) {
+    console.error('[map global]', err.message);
+    return res.status(502).json({ error: '上游图片请求失败', code: 'IMG_UPSTREAM' });
+  }
+});
+
 export default router;

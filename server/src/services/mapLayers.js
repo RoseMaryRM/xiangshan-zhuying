@@ -30,6 +30,7 @@ const GIBS_LAYERS = [
     shortName: '红外云图',
     kind: 'infrared',
     source: 'NASA GIBS',
+    region: 'china',
     matrixSet: 'Level6',
     tileMatrixSet: 'GoogleMapsCompatible_Level6',
     // Himawari AHI Band13 红外（10.4µm），灰度越亮云顶越低/越冷
@@ -46,6 +47,7 @@ const GIBS_LAYERS = [
     shortName: '真彩色',
     kind: 'truecolor',
     source: 'NASA GIBS',
+    region: 'china',
     matrixSet: 'Level9',
     tileMatrixSet: 'GoogleMapsCompatible_Level9',
     urlTemplate:
@@ -59,6 +61,43 @@ const GIBS_LAYERS = [
     timeStep: 'daily',
   },
 ];
+
+// ---------------------------------------------------------------- NICT 全球全圆盘图层
+
+/**
+ * NICT（日本情报通信研究机构）向日葵 8/9 号全圆盘图（全球/半球视角）
+ * 国内可直连、加载快，适合「全球地图」视图；无需 API Key。
+ * 通过 latest.json 获取最新时间点，再拼图片 URL。
+ */
+const NICT_HIMAWARI = {
+  base: 'https://himawari8.nict.go.jp/img/D531106',
+  latestJson: 'https://himawari8.nict.go.jp/img/D531106/latest.json',
+  // 分辨率目录：thumbnail(小) / 4d / 1d 等；550 表示 550px 宽
+  resolution: '1d',
+  tileWidth: 550,
+};
+
+/**
+ * 探测 NICT 全圆盘图最新时间点与图片 URL
+ * 返回 { url, time } 或 null
+ */
+async function probeNictGlobal() {
+  if (config.disableExternal) return null;
+  try {
+    const res = await fetch(NICT_HIMAWARI.latestJson, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const info = await res.json();
+    const date = info.date; // 形如 "2026-12-20 09:30:00"（世界时）
+    if (!date) return null;
+    const [d, t] = date.split(' ');
+    const [yy, mm, dd] = d.split('-');
+    const hhmmss = t.replace(/:/g, '');
+    const url = `${NICT_HIMAWARI.base}/${NICT_HIMAWARI.resolution}/${NICT_HIMAWARI.tileWidth}/${yy}/${mm}/${dd}/${hhmmss}_0_0.png`;
+    return { url, time: info.date };
+  } catch {
+    return null;
+  }
+}
 
 // ---------------------------------------------------------------- 中央气象台图层
 
@@ -220,16 +259,35 @@ export async function getMapLayers() {
       shortName: l.shortName,
       kind: l.kind,
       source: l.source,
+      region: 'china',
       url,
       available: !!url,
       tile: false, // 整图叠加，非瓦片
     };
   });
 
+  // NICT 向日葵全圆盘图（全球视角）
+  const nict = await probeNictGlobal();
+  const globalLayers = [
+    {
+      id: 'himawari_global',
+      name: '向日葵全圆盘云图（全球）',
+      shortName: '全球云图',
+      kind: 'infrared',
+      source: 'NICT 向日葵 8 号',
+      region: 'global',
+      url: nict ? `/api/map/global?src=${encodeURIComponent(nict.url)}` : null,
+      time: nict ? nict.time : null,
+      available: !!nict,
+      tile: false, // 整图，非瓦片
+      legend: '向日葵 8 号全圆盘红外云图（全球视角）',
+    },
+  ];
+
   const payload = {
     generated_at: new Date(now).toISOString(),
     dates,
-    layers: [...giibs, ...nmc],
+    layers: [...giibs, ...nmc, ...globalLayers],
   };
   layersCache = { expiresAt: now + LAYERS_CACHE_TTL, payload };
   return payload;
