@@ -72,7 +72,10 @@
       </view>
 
       <!-- 五大指数 -->
-      <view class="section-title">拍摄 · 出行指数</view>
+      <view class="section-head">
+        <text class="section-title">拍摄 · 出行指数</text>
+        <text class="section-more" @tap="goDetail">查看详情 ›</text>
+      </view>
       <view class="score-grid">
         <view v-for="s in scoreList" :key="s.key" class="score-item">
           <text class="score-icon">{{ s.icon }}</text>
@@ -213,6 +216,9 @@ async function locate() {
 
 function goCity() {
   uni.navigateTo({ url: '/pages/city/city' })
+}
+function goDetail() {
+  uni.navigateTo({ url: '/pages/detail/detail' })
 }
 function goMoon() {
   uni.switchTab({ url: '/pages/moon/moon' })
@@ -381,6 +387,19 @@ onPullDownRefresh(async () => {
   font-size: 30rpx;
   font-weight: 600;
   margin: 32rpx 8rpx 20rpx;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 32rpx 8rpx 20rpx;
+}
+.section-head .section-title {
+  margin: 0;
+}
+.section-more {
+  font-size: 24rpx;
+  color: #2f6fed;
 }
 
 .score-grid {

@@ -15,6 +15,13 @@
       }
     },
     {
+      "path": "pages/detail/detail",
+      "style": {
+        "navigationBarTitleText": "天气详情",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
       "path": "pages/moon/moon",
       "style": {
         "navigationBarTitleText": "月相日历"
