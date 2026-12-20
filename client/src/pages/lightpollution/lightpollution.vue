@@ -234,18 +234,14 @@ function onPan(dx, dy) {
   }
 }
 
-/** 缩放：捏合/滚轮因子缩放 zoom（累积缩放量，达到整级才切换） */
-let zoomAccum = 0
+/** 缩放：滚轮/捏合直接缩放（滚轮 factor=0.9/1.1，捏合 factor=连续比例） */
 function onZoom(factor, _pt) {
-  zoomAccum += Math.log2(factor)
-  if (Math.abs(zoomAccum) >= 0.5) {
-    // 按累积符号确定 +1 或 -1，并消费 1.0 的累积量
-    const step = zoomAccum > 0 ? 1 : -1
-    zoomAccum -= step
-    const next = zoom.value + step
-    if (next >= 2 && next <= 8) {
-      zoom.value = next
-    }
+  if (factor > 1) {
+    // 放大
+    if (zoom.value < 8) zoom.value++
+  } else if (factor < 1) {
+    // 缩小
+    if (zoom.value > 2) zoom.value--
   }
 }
 

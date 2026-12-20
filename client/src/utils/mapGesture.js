@@ -57,13 +57,18 @@ export function createMapGesture(handlers = {}) {
     touches = list
 
     if (list.length === 2 && prev.length === 2) {
-      // 双指捏合缩放
+      // 双指捏合缩放：间距变化超过阈值才触发一级，避免高频震荡
       const d = dist(list[0], list[1])
       const ratio = d / (pinchDist || d)
       const cx = (list[0].x + list[1].x) / 2
       const cy = (list[0].y + list[1].y) / 2
-      if (onZoom) onZoom(ratio, { x: cx, y: cy })
-      pinchDist = d
+      if (ratio > 1.12) {
+        if (onZoom) onZoom(1.1, { x: cx, y: cy }) // 放大
+        pinchDist = d
+      } else if (ratio < 0.88) {
+        if (onZoom) onZoom(0.9, { x: cx, y: cy }) // 缩小
+        pinchDist = d
+      }
     } else if (list.length === 1 && prev.length === 1) {
       // 单指拖动
       const dx = list[0].x - prev[0].x
@@ -110,9 +115,22 @@ export function createMapGesture(handlers = {}) {
 
   // 鼠标滚轮缩放（上滚放大、下滚缩小）
   function wheel(e) {
-    const delta = e.deltaY || e.detail || 0
+    // 兼容不同环境下的滚轮事件对象：
+    //  - 原生 H5：e.deltaY（下滚为正，上滚为负）
+    //  - 部分浏览器/封装：e.wheelDelta（上滚为正，下滚为负，符号与 deltaY 相反）
+    //  - uni-app/微信风格：e.detail（上滚为正、下滚为负）
+    // 统一为一个带符号的「滚动量」，约定：向下滚为正，向上滚为负。
+    let delta = 0
+    if (typeof e.deltaY === 'number') {
+      delta = e.deltaY
+    } else if (typeof e.wheelDelta === 'number') {
+      delta = -e.wheelDelta
+    } else if (typeof e.detail === 'number') {
+      delta = -e.detail
+    }
     if (!delta) return
-    const factor = delta > 0 ? 0.9 : 1.1 // 向下滚（deltaY>0）缩小，向上滚放大
+    // 向下滚(delta>0) → factor<1（缩小）；向上滚(delta<0) → factor>1（放大）
+    const factor = delta > 0 ? 0.9 : 1.1
     if (onZoom) onZoom(factor, { x: e.clientX, y: e.clientY })
   }
 

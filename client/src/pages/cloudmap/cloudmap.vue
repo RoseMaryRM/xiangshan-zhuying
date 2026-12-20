@@ -125,7 +125,18 @@
         <text v-if="globalLayer.time" class="info-date">{{ globalLayer.time }}</text>
       </view>
 
-      <view class="global-wrap">
+      <view
+        class="global-wrap"
+        @touchstart="globalGesture.touchstart"
+        @touchmove="globalGesture.touchmove"
+        @touchend="globalGesture.touchend"
+        @touchcancel="globalGesture.touchend"
+        @mousedown="globalGesture.mousedown"
+        @mousemove="globalGesture.mousemove"
+        @mouseup="globalGesture.mouseup"
+        @mouseleave="globalGesture.mouseleave"
+        @wheel="globalGesture.wheel"
+      >
         <view v-if="!globalLayer.available" class="map-tip">
           <text class="tip-title">全球云图暂不可用</text>
         </view>
@@ -134,10 +145,23 @@
           class="global-img"
           :src="globalLayer.url"
           mode="aspectFit"
+          :style="{
+            transform: 'translate(' + globalOffset.x + 'px,' + globalOffset.y + 'px) scale(' + globalScale + ')',
+          }"
         />
         <view v-else class="map-tip">
           <text class="tip-title">全球云图加载中…</text>
         </view>
+        <view class="gesture-hint">
+          <text class="gesture-hint-text">拖动平移 · 双指/滚轮缩放</text>
+        </view>
+      </view>
+
+      <view class="zoom-bar">
+        <button class="zoom-btn" @tap="globalZoomOut">−</button>
+        <text class="zoom-level">{{ Math.round(globalScale * 100) }}%</text>
+        <button class="zoom-btn" @tap="globalZoomIn">＋</button>
+        <button class="zoom-btn reset" @tap="globalReset">复位</button>
       </view>
     </view>
 
@@ -176,6 +200,8 @@ const globalActiveId = ref('')
 const globalLayer = computed(
   () => globalLayers.value.find((l) => l.id === globalActiveId.value) || globalLayers.value[0] || {}
 )
+const globalScale = ref(1) // 全球整图缩放倍数
+const globalOffset = ref({ x: 0, y: 0 }) // 全球整图拖动平移偏移（px）
 
 const chinaActiveLayer = computed(
   () => chinaLayers.value.find((l) => l.id === chinaActiveId.value) || chinaLayers.value[0] || {}
@@ -271,21 +297,18 @@ function onPan(dx, dy) {
   }
 }
 
-/** 缩放：整图模式改 scale（连续）；瓦片模式改 zoom（累积到整级） */
-let chinaZoomAccum = 0
+/** 缩放：整图模式改 scale（连续）；瓦片模式滚轮/捏合直接 ±1 级 */
 function onZoom(factor, _pt) {
   if (chinaActiveLayer.value.tile === false) {
     // 整图模式：连续缩放
     const next = chinaImgScale.value * factor
     if (next >= 1 && next <= 4) chinaImgScale.value = next
   } else {
-    // 瓦片模式：累积缩放量，达到整级才切换
-    chinaZoomAccum += Math.log2(factor)
-    if (Math.abs(chinaZoomAccum) >= 0.5) {
-      const step = chinaZoomAccum > 0 ? 1 : -1
-      chinaZoomAccum -= step
-      const next = chinaZoom.value + step
-      if (next >= 2 && next <= 7) chinaZoom.value = next
+    // 瓦片模式：按方向直接 ±1 级（滚轮 factor=0.9/1.1，捏合 factor=连续比例）
+    if (factor > 1) {
+      if (chinaZoom.value < 7) chinaZoom.value++
+    } else if (factor < 1) {
+      if (chinaZoom.value > 2) chinaZoom.value--
     }
   }
 }
@@ -301,7 +324,38 @@ function selectGlobalLayer(l) {
     return
   }
   globalActiveId.value = l.id
+  // 切换图层时复位视图
+  globalScale.value = 1
+  globalOffset.value = { x: 0, y: 0 }
 }
+
+// ---------------------------------------------------------------- 全球视图手势缩放 / 拖动
+
+function globalZoomIn() {
+  if (globalScale.value < 4) globalScale.value += 0.3
+}
+function globalZoomOut() {
+  if (globalScale.value > 1) globalScale.value -= 0.3
+}
+function globalReset() {
+  globalScale.value = 1
+  globalOffset.value = { x: 0, y: 0 }
+}
+
+function onGlobalPan(dx, dy) {
+  const max = 400
+  globalOffset.value = {
+    x: Math.max(-max, Math.min(max, globalOffset.value.x + dx)),
+    y: Math.max(-max, Math.min(max, globalOffset.value.y + dy)),
+  }
+}
+
+function onGlobalZoom(factor, _pt) {
+  const next = globalScale.value * factor
+  if (next >= 1 && next <= 4) globalScale.value = next
+}
+
+const globalGesture = createMapGesture({ onPan: onGlobalPan, onZoom: onGlobalZoom })
 
 // 切换视图：切到「全球」时才懒加载全球云图
 function switchView(v) {
@@ -603,10 +657,15 @@ onMounted(loadLayers)
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: grab;
+}
+.global-wrap:active {
+  cursor: grabbing;
 }
 .global-img {
   width: 100%;
   height: 100%;
+  transition: transform 0.08s linear;
 }
 
 .tip-note {
