@@ -271,15 +271,22 @@ function onPan(dx, dy) {
   }
 }
 
-/** 缩放：整图模式改 scale；瓦片模式改 zoom */
+/** 缩放：整图模式改 scale（连续）；瓦片模式改 zoom（累积到整级） */
+let chinaZoomAccum = 0
 function onZoom(factor, _pt) {
   if (chinaActiveLayer.value.tile === false) {
+    // 整图模式：连续缩放
     const next = chinaImgScale.value * factor
     if (next >= 1 && next <= 4) chinaImgScale.value = next
   } else {
-    const cur = chinaZoom.value
-    const next = Math.round(cur + Math.log2(factor))
-    if (next >= 2 && next <= 7) chinaZoom.value = next
+    // 瓦片模式：累积缩放量，达到整级才切换
+    chinaZoomAccum += Math.log2(factor)
+    if (Math.abs(chinaZoomAccum) >= 0.5) {
+      const step = chinaZoomAccum > 0 ? 1 : -1
+      chinaZoomAccum -= step
+      const next = chinaZoom.value + step
+      if (next >= 2 && next <= 7) chinaZoom.value = next
+    }
   }
 }
 

@@ -108,11 +108,11 @@ export function createMapGesture(handlers = {}) {
     lastMouse = null
   }
 
-  // 鼠标滚轮缩放
+  // 鼠标滚轮缩放（上滚放大、下滚缩小）
   function wheel(e) {
     const delta = e.deltaY || e.detail || 0
     if (!delta) return
-    const factor = delta > 0 ? 0.9 : 1.1 // 向下滚缩小，向上滚放大
+    const factor = delta > 0 ? 0.9 : 1.1 // 向下滚（deltaY>0）缩小，向上滚放大
     if (onZoom) onZoom(factor, { x: e.clientX, y: e.clientY })
   }
 
