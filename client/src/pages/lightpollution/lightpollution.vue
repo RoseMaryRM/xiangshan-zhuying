@@ -80,7 +80,7 @@
         <text class="legend-text">{{ activeLayer.legend || 'NASA VIIRS 夜间灯光' }}</text>
       </view>
       <view class="gesture-hint">
-        <text class="gesture-hint-text">拖动平移 · 双指/滚轮缩放</text>
+        <text class="gesture-hint-text">拖动平移 · 键盘 1 放大 / 2 缩小</text>
       </view>
     </view>
 
@@ -119,7 +119,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { fetchLightLayers, fetchLightLevel } from '../../api/lightPollution'
 import { reverseGeocode } from '../../api/geo'
 import { useWeatherStore } from '../../stores/weather'
@@ -302,7 +302,19 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  // 键盘缩放：1 放大、2 缩小（桌面端）
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', gesture.keydown)
+  }
+})
+
+onUnmounted(() => {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('keydown', gesture.keydown)
+  }
+})
 </script>
 
 <style lang="scss" scoped>

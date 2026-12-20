@@ -90,7 +90,7 @@
           <text class="legend-text">{{ chinaActiveLayer.legend }}</text>
         </view>
         <view class="gesture-hint">
-          <text class="gesture-hint-text">拖动平移 · 双指/滚轮缩放</text>
+          <text class="gesture-hint-text">拖动平移 · 键盘 1 放大 / 2 缩小</text>
         </view>
       </view>
 
@@ -153,7 +153,7 @@
           <text class="tip-title">全球云图加载中…</text>
         </view>
         <view class="gesture-hint">
-          <text class="gesture-hint-text">拖动平移 · 双指/滚轮缩放</text>
+          <text class="gesture-hint-text">拖动平移 · 键盘 1 放大 / 2 缩小</text>
         </view>
       </view>
 
@@ -173,7 +173,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { fetchMapLayers } from '../../api/weather'
 import { createMapGesture } from '../../utils/mapGesture'
 
@@ -408,7 +408,30 @@ async function warmChinaTiles() {
   }
 }
 
-onMounted(loadLayers)
+onMounted(() => {
+  loadLayers()
+  // 键盘缩放：1 放大、2 缩小（按当前视图分发到中国区/全球区）
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', onKeyZoom)
+  }
+})
+
+onUnmounted(() => {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('keydown', onKeyZoom)
+  }
+})
+
+function onKeyZoom(e) {
+  const key = e.key != null ? String(e.key) : e.keyCode
+  if (key !== '1' && key !== '2') return
+  const factor = key === '1' ? 1.1 : 0.9
+  if (view.value === 'global') {
+    onGlobalZoom(factor, null)
+  } else {
+    onZoom(factor, null)
+  }
+}
 </script>
 
 <style lang="scss" scoped>

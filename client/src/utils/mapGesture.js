@@ -134,7 +134,17 @@ export function createMapGesture(handlers = {}) {
     if (onZoom) onZoom(factor, { x: e.clientX, y: e.clientY })
   }
 
-  return { touchstart, touchmove, touchend, mousedown, mousemove, mouseup, mouseleave, wheel }
+  // 键盘缩放：1 放大、2 缩小（桌面端 H5 / Windows EXE）
+  function keydown(e) {
+    const key = e.key != null ? String(e.key) : e.keyCode
+    if (key === '1') {
+      if (onZoom) onZoom(1.1, null)
+    } else if (key === '2') {
+      if (onZoom) onZoom(0.9, null)
+    }
+  }
+
+  return { touchstart, touchmove, touchend, mousedown, mousemove, mouseup, mouseleave, wheel, keydown }
 }
 
 function dist(a, b) {
