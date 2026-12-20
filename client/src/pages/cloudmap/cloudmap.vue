@@ -31,7 +31,7 @@
         <text class="tip-sub">{{ activeLayer.legend || '请尝试其他图层' }}</text>
       </view>
 
-      <view v-else class="tile-grid">
+      <view v-else class="tile-grid" :style="{ width: gridSize + 'px', height: gridSize + 'px' }">
         <image
           v-for="t in tiles"
           :key="t.key"
@@ -73,14 +73,22 @@ const TILE = 256
 const layers = ref([])
 const activeId = ref('himawari_ir')
 const loading = ref(false)
-const zoom = ref(3)
+const zoom = ref(4)
 const center = ref({ lon: 105, lat: 35 }) // 默认中国中心
 
 const activeLayer = computed(
   () => layers.value.find((l) => l.id === activeId.value) || layers.value[0] || {}
 )
 
-// 计算瓦片网格（中心 ±2 块，共 5×5）
+// 瓦片网格半边跨度（中心瓦片周围各扩展多少块）
+const SPAN = 2
+
+// 网格尺寸（边长瓦片数）
+const GRID_N = computed(() => SPAN * 2 + 1)
+// 网格像素尺寸
+const gridSize = computed(() => GRID_N.value * TILE)
+
+// 计算瓦片网格（中心 ±SPAN 块）
 const tiles = computed(() => {
   const l = activeLayer.value
   if (!l || !l.urlTemplate || l.available === false) return []
@@ -88,17 +96,17 @@ const tiles = computed(() => {
   const n = Math.pow(2, z)
   const { x, y } = lonLatToTile(center.value.lon, center.value.lat, z)
   const out = []
-  const span = 2
-  for (let dy = -span; dy <= span; dy++) {
-    for (let dx = -span; dx <= span; dx++) {
-      const tx = x + dx
+  for (let dy = -SPAN; dy <= SPAN; dy++) {
+    for (let dx = -SPAN; dx <= SPAN; dx++) {
+      // Web Mercator 环绕：经度方向可环绕（x 取模），纬度方向越界跳过
+      const tx = ((x + dx) % n + n) % n
       const ty = y + dy
-      if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue
+      if (ty < 0 || ty >= n) continue
       out.push({
         key: `${z}-${tx}-${ty}`,
         url: l.urlTemplate.replace('{z}', z).replace('{x}', tx).replace('{y}', ty),
-        left: (dx + span) * TILE,
-        top: (dy + span) * TILE,
+        left: (dx + SPAN) * TILE,
+        top: (dy + SPAN) * TILE,
       })
     }
   }
@@ -125,10 +133,10 @@ function zoomIn() {
   if (zoom.value < 7) zoom.value++
 }
 function zoomOut() {
-  if (zoom.value > 1) zoom.value--
+  if (zoom.value > 2) zoom.value--
 }
 function resetView() {
-  zoom.value = 3
+  zoom.value = 4
   center.value = { lon: 105, lat: 35 }
 }
 
@@ -236,9 +244,10 @@ onMounted(loadLayers)
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
-  width: 1280px;
-  height: 1280px;
+  /* 网格容器左上角 = 容器中心 - 中心瓦片偏移(SPAN*TILE)，
+     使中心瓦片(t.left=SPAN*TILE)正好落在容器正中心 */
+  margin-left: -640px; /* -(SPAN*TILE) */
+  margin-top: -640px; /* -(SPAN*TILE) */
 }
 .tile {
   position: absolute;
