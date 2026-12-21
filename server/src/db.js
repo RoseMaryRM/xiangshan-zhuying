@@ -1,3 +1,13 @@
+/**
+ * db.js —— SQLite 连接与建表（better-sqlite3，WAL 模式）
+ *
+ * 思路：
+ *  - 单文件数据库，首次启动自动执行 CREATE TABLE IF NOT EXISTS，零配置、便于答辩演示；
+ *  - 表结构满足第三范式：拍摄计划只存 place_id 引用 places，不冗余存坐标；
+ *  - 外键开启（ON DELETE CASCADE / RESTRICT），用户注销级联清理个人数据，
+ *    被计划引用的地点禁止直接删除；
+ *  - 导出 createDb(dbPath) 供测试传入 ':memory:' 使用。
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
@@ -7,7 +17,7 @@ import { config } from './config.js';
  * 数据库表结构（SQLite，满足第三范式：每个非主属性都直接依赖于主键，无传递依赖）
  *
  * users          用户（账号、昵称、头像、角色）
- * places         我的机位 / 地点收藏（归属于用户；拍摄计划通过 place_id 引用，不冗余存坐标）
+ * places         拍摄地点（内部表：独立的“拍摄机位”功能已下线，仅保留给拍摄计划通过 place_id 引用地点，不冗余存坐标）
  * shoot_plans    拍摄计划（核心业务表；状态：draft 草稿 → planned 待拍摄 → completed 已完成 / canceled 已取消）
  * plan_records   拍摄记录 / 作品（归属于拍摄计划）
  * articles       发现 · 资讯内容（天象预告 / 摄影技巧 / 公告，由管理员发布）

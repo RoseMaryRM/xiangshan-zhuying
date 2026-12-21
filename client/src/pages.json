@@ -34,16 +34,23 @@
       }
     },
     {
-      "path": "pages/lightpollution/lightpollution",
+      "path": "pages/darkmap/darkmap",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "光污染地图"
+        "navigationBarTitleText": "光污染地图 · darkmap",
+        "disableScroll": true
       }
     },
     {
-      "path": "pages/places/places",
+      "path": "pages/login/login",
       "style": {
-        "navigationBarTitleText": "拍摄机位"
+        "navigationBarTitleText": "登录 / 注册"
+      }
+    },
+    {
+      "path": "pages/profile/profile",
+      "style": {
+        "navigationBarTitleText": "个人资料"
       }
     },
     {
@@ -86,7 +93,7 @@
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "向山逐影",
-    "navigationBarBackgroundColor": "#f7f8fa",
-    "backgroundColor": "#f7f8fa"
+    "navigationBarBackgroundColor": "#f4f6f9",
+    "backgroundColor": "#f4f6f9"
   }
 }

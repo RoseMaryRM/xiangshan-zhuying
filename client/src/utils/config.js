@@ -1,10 +1,59 @@
 /**
  * config.js —— 客户端运行配置
- * API_BASE 决定请求打到哪个后端：
- *  - H5 开发：''  → 走 vite 代理（见 vite.config.js 的 /api → 127.0.0.1:8787）
- *  - 生产 / App / 小程序：填后端部署地址
+ *
+ * 设计思路（双端同步）：
+ *  - H5 浏览器开发 / Electron 桌面端：页面与后端同源，API_BASE 留空走相对路径
+ *    （开发环境由 vite 代理 /api、/uploads 到 127.0.0.1:8787；EXE 由内置后端同源托管页面）
+ *  - 移动 App（原生 App / WebView 壳 APK）：页面在手机上，必须知道后端地址，
+ *    优先级为：本地存储 zs_api_base（「我的 → 服务器设置」里填写的）> 构建期环境变量 VITE_API_BASE > 空
+ *  - 这样同一个 APK 可以在答辩现场随时改服务器地址，不用重新打包
  */
-export const API_BASE = ''
+export const API_BASE = (import.meta.env && import.meta.env.VITE_API_BASE) || ''
+
+const API_BASE_KEY = 'zs_api_base'
+
+/** 规整用户输入的服务器地址：补协议、去末尾斜杠；空串表示「恢复默认」 */
+export function normalizeApiBase(input) {
+  let s = String(input == null ? '' : input).trim()
+  if (!s) return ''
+  if (!/^https?:\/\//i.test(s)) s = `http://${s}`
+  return s.replace(/\/+$/, '')
+}
+
+/** 运行时后端地址：优先使用「服务器设置」里保存的地址 */
+export function getApiBase() {
+  try {
+    const saved = normalizeApiBase(uni.getStorageSync(API_BASE_KEY))
+    if (saved) return saved
+  } catch {
+    /* 存储不可用时回退到构建期配置 */
+  }
+  return API_BASE
+}
+
+/** 保存 / 清空服务器地址（返回规整后的值） */
+export function setApiBase(input) {
+  const value = normalizeApiBase(input)
+  try {
+    if (value) uni.setStorageSync(API_BASE_KEY, value)
+    else uni.removeStorageSync(API_BASE_KEY)
+  } catch {
+    /* ignore */
+  }
+  return value
+}
+
+/**
+ * 把后端返回的相对资源路径（如 /uploads/xxx.jpg）解析为可直接访问的地址
+ * - H5 开发环境 API 地址为空，走 vite 代理（见 vite.config.js 的 /uploads）
+ * - App / 壳端 API 地址为 http://ip:port 时自动拼接，头像等上传图片才能显示
+ */
+export function resolveAssetUrl(url) {
+  if (!url) return ''
+  if (/^(https?:|data:|blob:|file:)/i.test(url)) return url
+  const base = getApiBase().replace(/\/$/, '')
+  return `${base}${url.startsWith('/') ? '' : '/'}${url}`
+}
 
 /** 指数等级 → 文案 / 颜色（与后端 gradeOf 阈值一致） */
 export const GRADE_TEXT = {
@@ -23,23 +72,11 @@ export const GRADE_COLOR = {
   bad: '#94a3b8',
 }
 
-/** 五个指数中文名与图标 */
+/** 五个指数中文名与图标（图标名为 utils/icons.js 中的线性图标，见 components/AppIcon.vue） */
 export const SCORE_META = {
-  photo: { name: '综合摄影', icon: '📷', key: 'photo' },
-  stars: { name: '星空银河', icon: '✨', key: 'stars' },
-  glow: { name: '朝霞晚霞', icon: '🌅', key: 'glow' },
-  moon: { name: '赏月拍月', icon: '🌙', key: 'moon' },
-  travel: { name: '出行', icon: '🚶', key: 'travel' },
-}
-
-/** 月相 emoji（按 phaseKey） */
-export const MOON_EMOJI = {
-  new: '🌑',
-  waxing_crescent: '🌒',
-  first_quarter: '🌓',
-  waxing_gibbous: '🌔',
-  full: '🌕',
-  waning_gibbous: '🌖',
-  last_quarter: '🌗',
-  waning_crescent: '🌘',
+  photo: { name: '综合摄影', icon: 'camera', key: 'photo' },
+  stars: { name: '星空银河', icon: 'sparkle', key: 'stars' },
+  glow: { name: '朝霞晚霞', icon: 'sunrise', key: 'glow' },
+  moon: { name: '赏月拍月', icon: 'moon', key: 'moon' },
+  travel: { name: '出行', icon: 'compass', key: 'travel' },
 }

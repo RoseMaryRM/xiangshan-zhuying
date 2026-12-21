@@ -7,6 +7,7 @@
         :class="{ active: view === 'china' }"
         @tap="switchView('china')"
       >
+        <AppIcon name="map" :size="15" />
         <text class="switch-text">中国地图</text>
       </view>
       <view
@@ -14,13 +15,14 @@
         :class="{ active: view === 'global' }"
         @tap="switchView('global')"
       >
+        <AppIcon name="globe" :size="15" />
         <text class="switch-text">全球地图</text>
       </view>
     </view>
     <view class="light-entry" @tap="goLightPollution">
-      <text class="light-entry-icon">🌌</text>
+      <AppIcon name="layers" :size="20" class="light-entry-icon" />
       <text class="light-entry-text">光污染地图 · 暗夜选点</text>
-      <text class="light-entry-arrow">›</text>
+      <AppIcon name="chevron-right" :size="15" class="light-entry-arrow" />
     </view>
 
     <!-- 中国地图视图（默认，优先加载） -->
@@ -95,10 +97,17 @@
       </view>
 
       <view class="zoom-bar">
-        <button class="zoom-btn" @tap="chinaZoomOut">−</button>
+        <button class="zoom-btn" @tap="chinaZoomOut">
+          <AppIcon name="minus" :size="18" />
+        </button>
         <text class="zoom-level">{{ chinaActiveLayer.tile === false ? Math.round(chinaImgScale * 100) + '%' : chinaZoom }}</text>
-        <button class="zoom-btn" @tap="chinaZoomIn">＋</button>
-        <button class="zoom-btn reset" @tap="chinaReset">复位</button>
+        <button class="zoom-btn" @tap="chinaZoomIn">
+          <AppIcon name="plus" :size="18" />
+        </button>
+        <button class="zoom-btn reset" @tap="chinaReset">
+          <AppIcon name="refresh" :size="14" />
+          <text class="reset-text">复位</text>
+        </button>
       </view>
     </view>
 
@@ -158,10 +167,17 @@
       </view>
 
       <view class="zoom-bar">
-        <button class="zoom-btn" @tap="globalZoomOut">−</button>
+        <button class="zoom-btn" @tap="globalZoomOut">
+          <AppIcon name="minus" :size="18" />
+        </button>
         <text class="zoom-level">{{ Math.round(globalScale * 100) }}%</text>
-        <button class="zoom-btn" @tap="globalZoomIn">＋</button>
-        <button class="zoom-btn reset" @tap="globalReset">复位</button>
+        <button class="zoom-btn" @tap="globalZoomIn">
+          <AppIcon name="plus" :size="18" />
+        </button>
+        <button class="zoom-btn reset" @tap="globalReset">
+          <AppIcon name="refresh" :size="14" />
+          <text class="reset-text">复位</text>
+        </button>
       </view>
     </view>
 
@@ -169,13 +185,27 @@
       <text>云图数据来自国家卫星气象中心（NSMC）/ NASA GIBS / NICT 向日葵 8 号，底图请以高德/腾讯等合规地图为准。</text>
       <text>全球云图默认加载国内源（国家卫星气象中心），加载更快；中国区瓦片缓存到本地。</text>
     </view>
+
+    <AppTabbar active="cloudmap" />
   </view>
 </template>
 
 <script setup>
+/**
+ * pages/cloudmap/cloudmap.vue —— 卫星云图 / 天气图层查看器
+ * 思路：
+ *  - 顶部切换「中国地图 / 全球地图」视图，图层列表与最新影像地址由后端 /api/map 统一下发与缓存，
+ *    客户端只访问自家同源地址，避免跨域与上游不稳定；单图图层直接展示，瓦片图层拼成网格并支持缩放；
+ *  - 桌面端支持键盘 1/2 与鼠标滚轮缩放，触屏端用双指手势（见 utils/mapGesture.js）；
+ *  - 光污染地图不再自建，改为入口跳转到外接的 darkmap 页面（pages/darkmap/darkmap）。
+ */
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import AppIcon from '../../components/AppIcon.vue'
+import AppTabbar from '../../components/AppTabbar.vue'
 import { fetchMapLayers } from '../../api/weather'
 import { createMapGesture } from '../../utils/mapGesture'
+import { applyPageChrome } from '../../stores/theme'
 
 const TILE = 256
 const SPAN = 1 // 中国区半边跨度，共 3×3 块瓦片（减量加速）
@@ -365,9 +395,9 @@ function switchView(v) {
   }
 }
 
-// 跳转光污染地图
+// 跳转光污染地图（外接 darkmap.cn）
 function goLightPollution() {
-  uni.navigateTo({ url: '/pages/lightpollution/lightpollution' })
+  uni.navigateTo({ url: '/pages/darkmap/darkmap' })
 }
 
 async function loadLayers() {
@@ -408,6 +438,8 @@ async function warmChinaTiles() {
   }
 }
 
+onShow(() => applyPageChrome())
+
 onMounted(() => {
   loadLayers()
   // 键盘缩放：1 放大、2 缩小（按当前视图分发到中国区/全球区）
@@ -437,32 +469,41 @@ function onKeyZoom(e) {
 <style lang="scss" scoped>
 .page {
   padding: 24rpx;
+  padding-bottom: calc(170rpx + env(safe-area-inset-bottom));
 }
 
 /* 顶部视图切换 */
 .view-switch {
   display: flex;
-  background: #eef1f6;
-  border-radius: 16rpx;
+  gap: 8rpx;
+  background: var(--zs-bg-2);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 14rpx;
   padding: 6rpx;
   margin-bottom: 20rpx;
 }
 .switch-tab {
   flex: 1;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
   padding: 14rpx 0;
-  border-radius: 12rpx;
+  border-radius: 10rpx;
+  color: var(--zs-text-3);
+  cursor: pointer;
 }
 .switch-tab.active {
-  background: #fff;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+  background: var(--zs-card);
+  color: var(--zs-primary);
+  box-shadow: var(--zs-shadow-sm);
 }
 .switch-text {
   font-size: 28rpx;
-  color: #4b5563;
+  color: var(--zs-text-2);
 }
 .switch-tab.active .switch-text {
-  color: #2f6fed;
+  color: var(--zs-primary);
   font-weight: 600;
 }
 
@@ -471,22 +512,24 @@ function onKeyZoom(e) {
   display: flex;
   align-items: center;
   gap: 12rpx;
-  background: linear-gradient(135deg, #1a1a2e 0%, #2b3a67 100%);
-  border-radius: 16rpx;
+  background: linear-gradient(135deg, #141a2c 0%, #22335e 100%);
+  border: 1rpx solid rgba(108, 155, 255, 0.28);
+  border-radius: 14rpx;
   padding: 24rpx;
   margin-bottom: 20rpx;
+  cursor: pointer;
 }
 .light-entry-icon {
-  font-size: 36rpx;
+  color: #9db4ff;
 }
 .light-entry-text {
   flex: 1;
   font-size: 28rpx;
   color: #e9ecf5;
   font-weight: 600;
+  letter-spacing: 0.02em;
 }
 .light-entry-arrow {
-  font-size: 32rpx;
   color: #aab2cc;
 }
 
@@ -502,11 +545,11 @@ function onKeyZoom(e) {
 .section-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #1f2430;
+  color: var(--zs-text-1);
 }
 .section-sub {
   font-size: 22rpx;
-  color: #8a8f99;
+  color: var(--zs-text-3);
 }
 
 .layer-bar {
@@ -516,30 +559,32 @@ function onKeyZoom(e) {
 }
 .layer-row {
   display: inline-flex;
-  gap: 16rpx;
+  gap: 14rpx;
 }
 .layer-chip {
   display: inline-flex;
   align-items: center;
   gap: 8rpx;
-  background: #fff;
-  border: 1rpx solid #eceef1;
-  border-radius: 32rpx;
-  padding: 12rpx 28rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line-strong);
+  border-radius: 12rpx;
+  padding: 12rpx 26rpx;
+  cursor: pointer;
 }
 .layer-chip.active {
-  background: #2f6fed;
-  border-color: #2f6fed;
+  background: var(--zs-primary);
+  border-color: var(--zs-primary);
 }
 .layer-chip.active .chip-text {
   color: #fff;
 }
 .chip-text {
   font-size: 26rpx;
+  color: var(--zs-text-2);
 }
 .chip-badge {
   font-size: 20rpx;
-  color: #f59e0b;
+  color: var(--zs-warn);
 }
 
 .info-bar {
@@ -550,11 +595,11 @@ function onKeyZoom(e) {
 }
 .info-text {
   font-size: 24rpx;
-  color: #4b5563;
+  color: var(--zs-text-2);
 }
 .info-date {
   font-size: 24rpx;
-  color: #2f6fed;
+  color: var(--zs-primary);
   font-weight: 600;
 }
 
@@ -562,7 +607,8 @@ function onKeyZoom(e) {
   position: relative;
   height: 640rpx;
   background: #10141f;
-  border-radius: 24rpx;
+  border: 1rpx solid var(--zs-line);
+  border-radius: 16rpx;
   overflow: hidden;
   cursor: grab;
 }
@@ -574,8 +620,8 @@ function onKeyZoom(e) {
   top: 16rpx;
   right: 16rpx;
   background: rgba(0, 0, 0, 0.5);
-  border-radius: 20rpx;
-  padding: 6rpx 16rpx;
+  border-radius: 8rpx;
+  padding: 6rpx 14rpx;
   z-index: 5;
 }
 .gesture-hint-text {
@@ -632,50 +678,65 @@ function onKeyZoom(e) {
   left: 16rpx;
   bottom: 16rpx;
   background: rgba(0, 0, 0, 0.6);
-  border-radius: 12rpx;
-  padding: 8rpx 16rpx;
+  border-radius: 8rpx;
+  padding: 8rpx 14rpx;
 }
 .legend-text {
   color: #e9ecf5;
   font-size: 20rpx;
 }
 
+/* 缩放控制条 */
 .zoom-bar {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 20rpx;
+  gap: 16rpx;
   margin-top: 20rpx;
 }
 .zoom-btn {
-  width: 80rpx;
-  height: 80rpx;
-  border-radius: 50%;
-  background: #fff;
-  border: 1rpx solid #eceef1;
-  font-size: 36rpx;
-  line-height: 80rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 12rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line-strong);
   padding: 0;
-  color: #2f6fed;
+  margin: 0;
+  color: var(--zs-primary);
+  line-height: 1;
+  cursor: pointer;
+}
+.zoom-btn::after {
+  border: none;
 }
 .zoom-btn.reset {
   width: auto;
-  border-radius: 40rpx;
-  padding: 0 32rpx;
-  font-size: 26rpx;
+  border-radius: 12rpx;
+  padding: 0 24rpx;
+  gap: 8rpx;
+  color: var(--zs-text-2);
+}
+.reset-text {
+  font-size: 24rpx;
+  color: var(--zs-text-2);
 }
 .zoom-level {
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 600;
-  min-width: 48rpx;
+  min-width: 64rpx;
   text-align: center;
+  color: var(--zs-text-1);
 }
 
 .global-wrap {
   position: relative;
   height: 640rpx;
   background: #10141f;
-  border-radius: 24rpx;
+  border: 1rpx solid var(--zs-line);
+  border-radius: 16rpx;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -695,10 +756,12 @@ function onKeyZoom(e) {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
+  margin-top: 8rpx;
   padding: 20rpx 24rpx;
-  background: #f0f4ff;
-  border-radius: 16rpx;
+  background: var(--zs-primary-soft);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 14rpx;
   font-size: 22rpx;
-  color: #4b5563;
+  color: var(--zs-text-2);
 }
 </style>

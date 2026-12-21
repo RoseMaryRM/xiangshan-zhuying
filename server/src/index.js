@@ -1,6 +1,17 @@
+/**
+ * index.js —— 后端服务启动入口
+ *
+ * 思路：一个进程同时提供两样东西——
+ *  1. 主服务（默认 8787）：REST API + 上传静态资源 + H5 产物（同源托管，EXE / 浏览器都直接访问它）；
+ *  2. darkmap 透明反代（默认 8788）：给 H5 端 iframe 内嵌 darkmap.cn 用，独立端口、根路径，
+ *     失败（端口被占等）不影响主服务。
+ * 配置全部来自 config.js（支持 PORT / HOST / DB_PATH / UPLOAD_DIR / H5_DIST_DIR 等环境变量），
+ * 桌面 EXE 的 Electron 主进程正是通过这些环境变量把数据目录指到用户目录、把端口换成随机空闲端口。
+ */
 import { createApp } from './app.js';
 import { config } from './config.js';
 import { getMapLayers } from './services/mapLayers.js';
+import { startDarkmapProxyServer } from './routes/darkmapProxy.js';
 
 const app = createApp();
 const server = app.listen(config.port, config.host, () => {
@@ -24,6 +35,13 @@ if (!config.disableExternal) {
     /* 预热失败不影响主流程 */
   });
 }
+
+// 启动 darkmap.cn 透明反代（PC / H5 端内嵌暗夜地图用）；端口被占用不影响主服务
+startDarkmapProxyServer().then((proxyServer) => {
+  if (proxyServer) {
+    console.log(`  darkmap 内嵌代理  http://127.0.0.1:${config.darkmapProxyPort}/`);
+  }
+});
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

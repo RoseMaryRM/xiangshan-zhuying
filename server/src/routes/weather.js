@@ -1,3 +1,9 @@
+/**
+ * routes/weather.js —— 天气与月相接口
+ *  GET /api/weather  核心聚合接口：当前 + 逐小时（含月相/指数）+ 逐日概览 + 30 天月相日历；
+ *                    登录用户会自动记录查询历史（同城 10 分钟内去重）。
+ *  GET /api/moon     轻量月相日历：只算月相与月升月落，不依赖天气上游，离线也能用。
+ */
 import express from 'express';
 import { getWeather, WeatherError } from '../services/weather.js';
 import * as astro from '../services/astro.js';

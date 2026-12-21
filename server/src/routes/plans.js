@@ -1,3 +1,11 @@
+/**
+ * routes/plans.js —— 拍摄计划与拍摄记录（核心业务）
+ * 思路：
+ *  - 计划状态机：draft 草稿 → planned 待拍摄 → completed 已完成 / canceled 已取消，非法流转返回 400；
+ *  - 新建计划必须关联一个地点：可传 place_id，也可传 place 对象（按「名称 + 近似坐标」复用或自动新建）；
+ *  - 添加拍摄记录后自动把所属计划置为 completed，形成「计划 → 拍摄 → 记录」业务闭环；
+ *  - 所有查询都带 user_id 条件，保证跨用户数据隔离。
+ */
 import express from 'express';
 import crypto from 'node:crypto';
 import { authRequired } from '../auth.js';

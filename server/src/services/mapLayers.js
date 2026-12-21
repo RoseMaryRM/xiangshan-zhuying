@@ -12,9 +12,6 @@
  * 地图底图由前端采用高德 / 腾讯等合规厂商提供（见 docs 地图合规章节）。
  */
 import { config } from '../config.js';
-import fs from 'node:fs';
-import path from 'node:path';
-import { createHash } from 'node:crypto';
 
 // ---------------------------------------------------------------- GIBS 图层定义
 
@@ -66,62 +63,6 @@ const GIBS_LAYERS = [
     timeStep: 'daily',
   },
 ];
-
-// ---------------------------------------------------------------- GIBS 夜间灯光图层（光污染模块复用）
-
-/**
- * NASA GIBS 夜间灯光瓦片（VIIRS Black Marble / Night Lights）
- * 供光污染模块复用：走同一套瓦片代理 + 磁盘缓存。
- * 变量：{z}/{y}/{x}；dimension 固定 default（最新可用年份）。
- */
-const LIGHT_GIBS_LAYERS = {
-  viirs_blackmarble: {
-    ext: 'png',
-    template:
-      'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',
-  },
-  viirs_nightlights: {
-    ext: 'png',
-    template:
-      'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Night_Lights/default/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',
-  },
-};
-
-/** 夜间灯光瓦片缓存目录 */
-const LIGHT_TILE_CACHE_DIR = path.join(config.publicDir, 'tiles', 'light');
-
-/**
- * 拉取并缓存某张夜间灯光瓦片（返回 Buffer）。
- * 命中本地缓存直接返回；否则转发上游 GIBS 并落盘。
- * 供光污染等级计算复用（decode 像素亮度）。
- * @param {string} layer viirs_blackmarble | viirs_nightlights
- * @param {number} z 缩放级别
- * @param {number} x 瓦片列
- * @param {number} y 瓦片行
- * @returns {Promise<Buffer>}
- */
-export async function fetchAndCacheGiibsTile(layer, date, z, x, y) {
-  const meta = LIGHT_GIBS_LAYERS[layer];
-  if (!meta) throw new Error('unsupported light layer');
-  const cachePath = path.join(LIGHT_TILE_CACHE_DIR, layer, String(z), String(x), `${y}.${meta.ext}`);
-
-  if (fs.existsSync(cachePath)) {
-    return fs.readFileSync(cachePath);
-  }
-
-  if (config.disableExternal) throw new Error('external disabled');
-
-  const url = meta.template.replace('{z}', String(z)).replace('{y}', String(y)).replace('{x}', String(x));
-  const upstream = await fetch(url, { signal: AbortSignal.timeout(12000) });
-  if (!upstream.ok) throw new Error(`upstream ${upstream.status}`);
-  const buf = Buffer.from(await upstream.arrayBuffer());
-
-  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-  const tmp = `${cachePath}.${createHash('md5').update(`${Date.now()}-${Math.random()}`).digest('hex').slice(0, 8)}.tmp`;
-  fs.writeFileSync(tmp, buf);
-  fs.renameSync(tmp, cachePath);
-  return buf;
-}
 
 // ---------------------------------------------------------------- 国家卫星气象中心（NSMC）图层
 

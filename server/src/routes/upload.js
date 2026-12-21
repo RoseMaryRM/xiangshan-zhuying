@@ -1,3 +1,9 @@
+/**
+ * routes/upload.js —— 图片上传（头像 / 作品图）
+ * 思路：multer 落盘到 config.uploadDir，文件名用「时间戳 + 随机串」避免重名；
+ * 只允许 jpg/jpeg/png/webp/gif 且不超过 5MB；接口要求登录，返回 /uploads/xxx 相对地址，
+ * 客户端再拼上后端地址访问（见 client/src/utils/config.js 的 resolveAssetUrl）。
+ */
 import express from 'express';
 import multer from 'multer';
 import fs from 'node:fs';

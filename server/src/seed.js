@@ -3,7 +3,7 @@
  *
  * 用途：首次运行或想重置演示数据时，初始化数据库并写入：
  *   - 管理员账号（admin / admin123，请上线前修改）
- *   - 演示用户（demo / demo123，含机位、拍摄计划、拍摄记录）
+ *   - 演示用户（demo / demo123，含拍摄计划、拍摄记录及随计划写入的地点数据）
  *   - 示例资讯（天象预告 / 摄影技巧 / 公告 三类）
  *
  * 特性：
@@ -37,7 +37,7 @@ function userIdBy(username) {
   return db.prepare('SELECT id FROM users WHERE username = ?').get(username)?.id ?? null;
 }
 
-/** 已存在同名机位则跳过（同一用户 + 名称 + 近似坐标去重） */
+/** 已存在同名地点则跳过（同一用户 + 名称 + 近似坐标去重） */
 function ensurePlace(userId, { name, latitude, longitude, city = '', address = '', scene = 'general', notes = '', isDefault = 0 }) {
   const exists = db
     .prepare('SELECT id FROM places WHERE user_id = ? AND name = ? AND ABS(latitude - ?) < 0.0001 AND ABS(longitude - ?) < 0.0001')
@@ -229,7 +229,7 @@ const counts = {
 
 console.log('种子数据写入完成：');
 console.log(`  用户 ${counts.users}（管理员${adminCreated ? '已创建' : '已存在'}，演示用户${demoCreated ? '已创建' : '已存在'}）`);
-console.log(`  机位 ${counts.places} · 拍摄计划 ${counts.plans} · 拍摄记录 ${counts.records}`);
+console.log(`  计划地点 ${counts.places} · 拍摄计划 ${counts.plans} · 拍摄记录 ${counts.records}`);
 console.log(`  资讯 ${counts.articles} 篇`);
 console.log('');
 console.log('  默认账号（请上线前修改密码）：');

@@ -1,3 +1,8 @@
+/**
+ * routes/users.js —— 个人资料 / 统计 / 修改密码（均需登录）
+ * 思路：只允许修改自己的资料；资料接口只回传白名单字段（publicUser），不泄露密码哈希；
+ * 统计只保留计划 / 已完成 / 拍摄记录三项（机位模块已下线）。
+ */
 import express from 'express';
 import { authRequired, publicUser, hashPassword, verifyPassword } from '../auth.js';
 import { ApiError, requireString, optionalString, requireNumber } from '../utils/validate.js';
@@ -15,7 +20,6 @@ router.get('/me', (req, res) => {
     stats: {
       plans: count('SELECT COUNT(*) AS n FROM shoot_plans WHERE user_id = ?'),
       completed_plans: count("SELECT COUNT(*) AS n FROM shoot_plans WHERE user_id = ? AND status = 'completed'"),
-      places: count('SELECT COUNT(*) AS n FROM places WHERE user_id = ?'),
       records: count('SELECT COUNT(*) AS n FROM plan_records WHERE user_id = ?'),
     },
   });

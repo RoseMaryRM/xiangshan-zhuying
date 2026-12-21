@@ -1,3 +1,8 @@
+/**
+ * routes/admin.js —— 管理后台接口（全部要求 admin 角色）
+ * 思路：统计总览（用户 / 计划 / 记录 / 资讯）、用户管理（搜索、改角色、删除）、
+ * 资讯管理（发布 / 编辑 / 下线）都集中在这里，路由级 adminRequired 中间件统一鉴权。
+ */
 import express from 'express';
 import { adminRequired } from '../auth.js';
 import {
@@ -38,7 +43,6 @@ router.get('/overview', (req, res) => {
   res.json({
     totals: {
       users: count('SELECT COUNT(*) AS n FROM users'),
-      places: count('SELECT COUNT(*) AS n FROM places'),
       plans: count('SELECT COUNT(*) AS n FROM shoot_plans'),
       records: count('SELECT COUNT(*) AS n FROM plan_records'),
       articles: count('SELECT COUNT(*) AS n FROM articles'),
@@ -79,7 +83,6 @@ router.get('/users', (req, res) => {
     .prepare(
       `SELECT u.id, u.username, u.nickname, u.avatar_url, u.role, u.bio, u.home_city, u.created_at,
               (SELECT COUNT(*) FROM shoot_plans sp WHERE sp.user_id = u.id) AS plans,
-              (SELECT COUNT(*) FROM places p WHERE p.user_id = u.id) AS places,
               (SELECT COUNT(*) FROM plan_records r WHERE r.user_id = u.id) AS records
        FROM users u ${where} ORDER BY u.id DESC LIMIT ? OFFSET ?`
     )

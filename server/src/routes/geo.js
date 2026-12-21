@@ -1,3 +1,8 @@
+/**
+ * routes/geo.js —— 城市搜索 / 逆地理编码
+ * 思路：把上游地理编码服务（Open-Meteo Geocoding、BigDataCloud 逆地理）收在后端代理，
+ * 客户端只访问自家接口，避免跨域；热门城市列表内置兜底，上游不可用时仍能选城市。
+ */
 import express from 'express';
 import { searchCities, reverseGeocode, POPULAR_CITIES } from '../services/geo.js';
 import { requireLatLon } from '../utils/validate.js';

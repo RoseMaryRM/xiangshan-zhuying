@@ -1,3 +1,7 @@
+/**
+ * routes/articles.js —— 发现 / 资讯（公开读取 + 浏览量统计）
+ * 思路：只返回已发布（status=published）的文章；列表分页 + 分类筛选，详情返回正文并累加浏览量。
+ */
 import express from 'express';
 import { optionalAuth } from '../auth.js';
 import { ApiError, requireInt, parsePaging } from '../utils/validate.js';

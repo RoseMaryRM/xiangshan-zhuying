@@ -12,6 +12,18 @@
       )
     </script>
     <title>向山逐影</title>
+    <script>
+      // 首屏前按本地存储预先套用夜晚模式，避免页面加载瞬间闪白
+      ;(function () {
+        try {
+          var raw = localStorage.getItem('zs_theme')
+          var mode = raw
+          if (mode && mode.charAt(0) === '"') mode = JSON.parse(mode)
+          if (mode && mode.charAt(0) === '{') mode = JSON.parse(mode).data
+          if (mode === 'dark') document.documentElement.classList.add('dark')
+        } catch (e) {}
+      })()
+    </script>
     <!--preload-links-->
     <!--app-context-->
   </head>

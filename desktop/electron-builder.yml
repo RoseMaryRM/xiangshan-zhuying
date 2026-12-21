@@ -1,0 +1,75 @@
+# electron-builder 打包配置（Windows 桌面端）
+# 产物：便携版单文件 exe + NSIS 安装包（安装到用户目录，无需管理员权限）
+appId: com.xiangshan.zhuying
+productName: 向山逐影
+copyright: Copyright © 2026 向山逐影
+
+directories:
+  output: release
+  buildResources: build
+
+# 主进程代码打进 asar；后端 / H5 / node.exe 必须放 asar 外（外部 node.exe 读不了 asar）
+files:
+  - electron/**
+  - package.json
+
+asar: true
+
+extraResources:
+  # 内置后端：源码 + node_modules（排除运行期数据、测试与瓦片缓存）
+  # 注意：electron-builder 会强制忽略 from 目录「根级」的 node_modules，
+  # 所以这里 from 取项目根目录，用 server/node_modules/** 让 node_modules 变成子目录才会被复制。
+  - from: ..
+    # 不写 to：保留 server/ 前缀直接落到 resources/server/
+    filter:
+      - "server/package.json"
+      - "server/src/**/*"
+      - "server/public/**/*"
+      - "server/node_modules/**/*"
+      - "!server/public/tiles/**"
+      - "!server/node_modules/.cache/**"
+      - "!server/node_modules/**/test/**"
+      - "!server/node_modules/**/tests/**"
+      - "!server/node_modules/**/docs/**"
+      - "!server/node_modules/**/*.md"
+      - "!server/node_modules/**/*.map"
+      - "!server/node_modules/**/*.ts"
+      - "!server/node_modules/**/*.d.ts"
+  # H5 构建产物：由内置后端同源托管
+  - from: ../client/dist/build/h5
+    to: web
+    filter:
+      - "**/*"
+  # 独立 Node 22 运行时（由 scripts/prepare.mjs 准备）
+  - from: build/node
+    to: node
+    filter:
+      - "node.exe"
+  # 窗口图标
+  - from: build/icon.ico
+    to: icon.ico
+
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: 向山逐影-${version}-${arch}.${ext}
+
+portable:
+  artifactName: 向山逐影-便携版-${version}.${ext}
+
+nsis:
+  artifactName: 向山逐影-安装包-${version}.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 向山逐影
+  uninstallDisplayName: 向山逐影
+  deleteAppDataOnUninstall: false

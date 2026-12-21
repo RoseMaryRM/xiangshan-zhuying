@@ -1,3 +1,8 @@
+/**
+ * routes/auth.js —— 注册 / 登录
+ * 思路：密码用 scrypt 加盐哈希存储；登录成功签发 JWT（默认 7 天）；
+ * 注册时昵称可选（默认同用户名），头像由客户端在拿到 token 后调用上传接口补充。
+ */
 import express from 'express';
 import { hashPassword, verifyPassword, signToken, publicUser } from '../auth.js';
 import { ApiError, requireString } from '../utils/validate.js';

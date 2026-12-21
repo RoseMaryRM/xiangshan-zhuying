@@ -5,18 +5,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, api } from './helpers.js';
 
-async function createPlace(url, token, name, scene = 'general') {
-  const r = await api(url, 'POST', '/api/places', {
-    token,
-    body: { name, latitude: 30 + Math.random(), longitude: 120, city: '北京', scene },
-  });
-  return r.body.place.id;
+/** 直接写库创建计划地点（独立机位接口已下线，places 仅作计划地点内部存储） */
+function createPlace(db, userId, name, scene = 'general') {
+  const info = db
+    .prepare(
+      `INSERT INTO places (user_id, name, latitude, longitude, city, scene, notes, is_default)
+       VALUES (?, ?, ?, ?, '北京', ?, '', 0)`
+    )
+    .run(userId, name, 30 + Math.random(), 120, scene);
+  return Number(info.lastInsertRowid);
 }
 
 test('计划完整闭环：新建 → 状态流转 → 添加记录自动完成 → 删除', async (t) => {
-  const { url, userToken, close } = await setup();
+  const { url, db, userToken, user, close } = await setup();
   t.after(() => close());
-  const pid = await createPlace(url, userToken, '测试机位');
+  const pid = createPlace(db, user.body.user.id, '测试机位');
 
   // 新建计划（默认 planned）
   const c = await api(url, 'POST', '/api/plans', {
@@ -69,9 +72,9 @@ test('计划完整闭环：新建 → 状态流转 → 添加记录自动完成 
 });
 
 test('状态机：非法流转被拒绝', async (t) => {
-  const { url, userToken, close } = await setup();
+  const { url, db, userToken, user, close } = await setup();
   t.after(() => close());
-  const pid = await createPlace(url, userToken, '状态机位');
+  const pid = createPlace(db, user.body.user.id, '状态机位');
 
   // 直接新建为 draft
   const c = await api(url, 'POST', '/api/plans', {
@@ -101,9 +104,9 @@ test('状态机：非法流转被拒绝', async (t) => {
 });
 
 test('计划字段校验：结束时间必须晚于开始、日期格式、跨用户隔离', async (t) => {
-  const { url, userToken, close } = await setup();
+  const { url, db, userToken, user, close } = await setup();
   t.after(() => close());
-  const pid = await createPlace(url, userToken, '校验机位');
+  const pid = createPlace(db, user.body.user.id, '校验机位');
 
   // 时间倒挂
   const badTime = await api(url, 'POST', '/api/plans', {

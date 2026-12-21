@@ -11,7 +11,8 @@ export const config = {
   dbPath: process.env.DB_PATH || path.join(ROOT_DIR, 'data', 'xiangshan-zhuying.db'),
   uploadDir: process.env.UPLOAD_DIR || path.join(ROOT_DIR, 'uploads'),
   publicDir: path.join(ROOT_DIR, 'public'),
-  h5DistDir: path.resolve(ROOT_DIR, '..', 'client', 'dist', 'build', 'h5'),
+  // H5 构建产物目录：开发时指向 client/dist/build/h5；桌面 EXE 里由主进程用 H5_DIST_DIR 指向 resources/web
+  h5DistDir: process.env.H5_DIST_DIR || path.resolve(ROOT_DIR, '..', 'client', 'dist', 'build', 'h5'),
   jwtSecret: process.env.JWT_SECRET || 'xiangshan-zhuying-dev-secret-change-me',
   tokenTtl: process.env.TOKEN_TTL || '7d',
 
@@ -25,4 +26,10 @@ export const config = {
   weatherStaleTtlMs: Number(process.env.WEATHER_STALE_TTL_MS || 24 * 3600 * 1000),
   /** 测试时设为 1：禁止访问外网，仅使用内存缓存或返回 503 */
   disableExternal: process.env.DISABLE_EXTERNAL === '1',
+
+  // darkmap.cn 透明反代（PC / H5 端内嵌 darkmap 用）：独立端口 + 根路径，
+  // 让 darkmap 页面以为自己在正常域名下运行（Next.js 客户端路由依赖根路径）。
+  // 默认监听所有 IPv4 网卡，便于局域网真机预览；只在本机使用可设为 127.0.0.1。
+  darkmapProxyPort: Number(process.env.DARKMAP_PROXY_PORT || 8788),
+  darkmapProxyHost: process.env.DARKMAP_PROXY_HOST || '0.0.0.0',
 };

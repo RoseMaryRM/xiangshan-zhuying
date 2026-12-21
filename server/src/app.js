@@ -1,3 +1,11 @@
+/**
+ * app.js —— Express 应用工厂
+ *
+ * 思路：把「创建应用」和「监听端口」拆开（createApp 不调用 listen），
+ * 这样测试可以直接注入内存数据库启动临时服务，桌面端也能复用同一套路由。
+ * 中间件顺序：CORS → JSON 解析 → 业务路由 → 静态资源（/uploads、/admin、H5 产物）→ 404 → 统一错误处理。
+ * H5 产物目录由 config.h5DistDir 决定（可用 H5_DIST_DIR 覆盖），存在时同源托管，不存在时回退到说明页。
+ */
 import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
@@ -9,13 +17,11 @@ import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import geoRoutes from './routes/geo.js';
 import weatherRoutes from './routes/weather.js';
-import placeRoutes from './routes/places.js';
 import planRoutes from './routes/plans.js';
 import articleRoutes from './routes/articles.js';
 import uploadRoutes from './routes/upload.js';
 import adminRoutes from './routes/admin.js';
 import mapRoutes from './routes/map.js';
-import lightPollutionRoutes from './routes/lightPollution.js';
 
 const LANDING_HTML = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -66,13 +72,11 @@ export function createApp(options = {}) {
   app.use('/api/users', userRoutes);
   app.use('/api/geo', geoRoutes);
   app.use('/api', weatherRoutes); // /api/weather、/api/moon
-  app.use('/api/places', placeRoutes);
   app.use('/api/plans', planRoutes);
   app.use('/api/articles', articleRoutes);
   app.use('/api/upload', uploadRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/map', mapRoutes);
-  app.use('/api/lightpollution', lightPollutionRoutes);
   app.use('/api', (_req, res) => res.status(404).json({ error: '接口不存在', code: 'NOT_FOUND' }));
 
   // ---------- 静态资源：上传文件、管理后台、H5 客户端

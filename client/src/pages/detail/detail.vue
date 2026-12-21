@@ -3,6 +3,7 @@
     <!-- 顶部：位置 + 日期切换 -->
     <view class="header">
       <view class="loc-row">
+        <AppIcon name="pin" :size="18" />
         <text class="loc-name">{{ store.city.name }}</text>
         <text class="loc-sub">{{ store.location?.timezone || '' }}</text>
       </view>
@@ -35,18 +36,21 @@
       <view class="section-title">天文时刻</view>
       <view class="astro-card">
         <view class="astro-row">
+          <AppIcon name="sunrise" :size="16" class="astro-icon" />
           <text class="astro-key">日出</text>
           <text class="astro-val">{{ hhmm(today.sun.sunrise) }}</text>
           <text class="astro-key">日落</text>
           <text class="astro-val">{{ hhmm(today.sun.sunset) }}</text>
         </view>
         <view class="astro-row">
+          <AppIcon name="sun" :size="16" class="astro-icon" />
           <text class="astro-key">黄金时刻</text>
           <text class="astro-val">{{ hhmm(today.sun.goldenHourEnd) }}</text>
           <text class="astro-key">蓝调结束</text>
           <text class="astro-val">{{ hhmm(today.sun.dusk) }}</text>
         </view>
         <view class="astro-row">
+          <AppIcon name="moon" :size="16" class="astro-icon" />
           <text class="astro-key">月升</text>
           <text class="astro-val">{{ hhmm(today.moon.moonrise) }}</text>
           <text class="astro-key">月落</text>
@@ -66,10 +70,10 @@
           >
             <text class="tl-date">{{ shortDate(h) }}</text>
             <text class="tl-hour">{{ h.hour }}时</text>
-            <text class="tl-icon">{{ weatherIcon(h.weatherIcon) }}</text>
+            <AppIcon :name="weatherIcon(h.weatherIcon)" :size="20" class="tl-icon" />
             <text class="tl-temp">{{ Math.round(h.temperature) }}°</text>
-            <text class="tl-cloud">云{{ h.cloud }}%</text>
-            <text class="tl-moon">{{ moonEmoji(h.moon.phaseKey) }}</text>
+            <text class="tl-cloud">云 {{ h.cloud }}%</text>
+            <AppIcon :name="moonIcon(h.moon.phaseKey)" :size="13" class="tl-moon" />
             <view class="tl-score">
               <text class="tl-score-num" :style="{ color: gradeColor(h.scores.photo) }">{{ h.scores.photo }}</text>
             </view>
@@ -95,9 +99,21 @@
 </template>
 
 <script setup>
+/**
+ * pages/detail/detail.vue —— 天气详情与拍摄窗口
+ * 思路：
+ *  - 直接复用首页已加载的 weather store，不重复请求；
+ *  - 顶部按天切换（今天 / 明天…），展示日月升落、五大指数分项；
+ *  - 按「朝霞 / 晚霞 / 星空 / 赏月」把逐小时数据切成推荐拍摄窗口，给出起止时间与评分，
+ *    帮助用户把「天时」直接转化成可执行的拍摄安排。
+ */
 import { computed, onMounted } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import AppIcon from '../../components/AppIcon.vue'
 import { useWeatherStore } from '../../stores/weather'
-import { GRADE_COLOR, MOON_EMOJI } from '../../utils/config'
+import { applyPageChrome } from '../../stores/theme'
+import { GRADE_COLOR } from '../../utils/config'
+import { weatherIconName, moonIconName } from '../../utils/icons'
 
 const store = useWeatherStore()
 
@@ -152,25 +168,14 @@ function hhmm(iso) {
 function shortDate(h) {
   return h.date ? h.date.slice(5) : ''
 }
-function moonEmoji(key) {
-  return MOON_EMOJI[key] || '🌙'
-}
-const ICON_EMOJI = {
-  clear: '☀️',
-  'mainly-clear': '🌤️',
-  'partly-cloudy': '⛅',
-  overcast: '☁️',
-  fog: '🌫️',
-  drizzle: '🌦️',
-  rain: '🌧️',
-  snow: '🌨️',
-  thunder: '⛈️',
-  unknown: '🌡️',
+function moonIcon(key) {
+  return moonIconName(key)
 }
 function weatherIcon(code) {
-  return ICON_EMOJI[code] || '🌤️'
+  return weatherIconName(code)
 }
 
+onShow(() => applyPageChrome())
 onMounted(async () => {
   if (!store.weather) await store.loadWeather()
 })
@@ -187,52 +192,58 @@ onMounted(async () => {
 }
 .loc-row {
   display: flex;
-  align-items: baseline;
-  gap: 12rpx;
+  align-items: center;
+  gap: 10rpx;
+  color: var(--zs-text-2);
 }
 .loc-name {
   font-size: 40rpx;
   font-weight: 700;
+  color: var(--zs-text-1);
 }
 .loc-sub {
   font-size: 24rpx;
-  color: #8a8f99;
+  color: var(--zs-text-3);
 }
 
 .loading {
   padding: 120rpx 0;
   text-align: center;
-  color: #8a8f99;
+  color: var(--zs-text-3);
 }
 .empty {
   padding: 40rpx;
   text-align: center;
-  color: #8a8f99;
-  background: #fff;
-  border-radius: 20rpx;
+  color: var(--zs-text-3);
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 16rpx;
 }
 
 .section-title {
   font-size: 30rpx;
   font-weight: 600;
   margin: 32rpx 8rpx 20rpx;
+  color: var(--zs-text-1);
+  letter-spacing: 0.02em;
 }
 
 .window-card {
-  background: #fff;
-  border-radius: 20rpx;
-  padding: 8rpx 24rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 16rpx;
+  padding: 4rpx 24rpx;
 }
 .window-item {
-  padding: 20rpx 0;
-  border-bottom: 1rpx solid #f2f3f5;
+  padding: 22rpx 0;
+  border-bottom: 1rpx solid var(--zs-line);
 }
 .window-item:last-child {
   border-bottom: none;
 }
 .window-item.top {
-  background: #f0f7f6;
-  border-radius: 12rpx;
+  background: var(--zs-accent-soft);
+  border-radius: 10rpx;
   margin: 8rpx 0;
   padding: 20rpx 16rpx;
 }
@@ -244,6 +255,7 @@ onMounted(async () => {
 .win-label {
   font-size: 28rpx;
   font-weight: 600;
+  color: var(--zs-text-1);
 }
 .win-score {
   font-size: 24rpx;
@@ -252,34 +264,40 @@ onMounted(async () => {
 .win-time {
   display: block;
   font-size: 30rpx;
-  color: #2f6fed;
+  color: var(--zs-primary);
   font-weight: 600;
   margin-top: 8rpx;
 }
 
 .astro-card {
-  background: #fff;
-  border-radius: 20rpx;
-  padding: 8rpx 24rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 16rpx;
+  padding: 4rpx 24rpx;
 }
 .astro-row {
   display: flex;
   align-items: center;
   padding: 20rpx 0;
-  border-bottom: 1rpx solid #f2f3f5;
+  border-bottom: 1rpx solid var(--zs-line);
 }
 .astro-row:last-child {
   border-bottom: none;
 }
+.astro-icon {
+  width: 40rpx;
+  color: var(--zs-text-2);
+}
 .astro-key {
-  width: 180rpx;
+  width: 130rpx;
   font-size: 26rpx;
-  color: #8a8f99;
+  color: var(--zs-text-3);
 }
 .astro-val {
   flex: 1;
   font-size: 28rpx;
   font-weight: 600;
+  color: var(--zs-text-1);
 }
 
 .timeline-scroll {
@@ -295,40 +313,42 @@ onMounted(async () => {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  background: #fff;
-  border-radius: 16rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 14rpx;
   padding: 16rpx 12rpx;
-  min-width: 100rpx;
+  min-width: 102rpx;
   position: relative;
 }
 .tl-col.peak {
-  background: #fff7e6;
-  border: 2rpx solid #f59e0b;
+  background: var(--zs-warn-soft);
+  border: 2rpx solid var(--zs-warn);
 }
 .tl-date {
   font-size: 18rpx;
-  color: #8a8f99;
+  color: var(--zs-text-3);
 }
 .tl-hour {
   font-size: 22rpx;
-  color: #4b5563;
+  color: var(--zs-text-2);
   margin-top: 4rpx;
 }
 .tl-icon {
-  font-size: 32rpx;
-  margin: 8rpx 0;
+  margin: 10rpx 0 8rpx;
+  color: var(--zs-text-1);
 }
 .tl-temp {
   font-size: 26rpx;
   font-weight: 600;
+  color: var(--zs-text-1);
 }
 .tl-cloud {
   font-size: 18rpx;
-  color: #8a8f99;
+  color: var(--zs-text-3);
 }
 .tl-moon {
-  font-size: 24rpx;
-  margin-top: 4rpx;
+  margin-top: 6rpx;
+  color: var(--zs-text-2);
 }
 .tl-score {
   margin-top: 6rpx;
@@ -339,13 +359,14 @@ onMounted(async () => {
 }
 .tl-tag {
   font-size: 18rpx;
-  color: #f59e0b;
+  color: var(--zs-warn);
   margin-top: 4rpx;
 }
 
 .legend-card {
-  background: #fff;
-  border-radius: 20rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 16rpx;
   padding: 20rpx 24rpx;
   display: flex;
   flex-direction: column;
@@ -357,13 +378,12 @@ onMounted(async () => {
   gap: 12rpx;
 }
 .lg-dot {
-  width: 20rpx;
-  height: 20rpx;
-  border-radius: 50%;
+  width: 16rpx;
+  height: 16rpx;
   flex-shrink: 0;
 }
 .lg-text {
   font-size: 24rpx;
-  color: #4b5563;
+  color: var(--zs-text-2);
 }
 </style>

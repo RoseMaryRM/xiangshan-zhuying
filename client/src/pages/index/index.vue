@@ -3,12 +3,18 @@
     <!-- 顶部定位栏 -->
     <view class="topbar">
       <view class="loc" @tap="goCity">
-        <text class="loc-icon">📍</text>
+        <AppIcon name="pin" :size="18" />
         <text class="loc-name">{{ store.city.name }}</text>
-        <text class="loc-arrow">›</text>
+        <AppIcon name="chevron-right" :size="16" class="loc-arrow" />
       </view>
-      <view class="loc-btn" @tap="locate">
-        <text class="loc-btn-text">定位</text>
+      <view class="top-actions">
+        <view class="icon-btn" @tap="theme.toggle()">
+          <AppIcon :name="theme.isDark ? 'sun' : 'moon'" :size="18" />
+        </view>
+        <view class="loc-btn" @tap="locate">
+          <AppIcon name="crosshair" :size="15" />
+          <text class="loc-btn-text">定位</text>
+        </view>
       </view>
     </view>
 
@@ -20,6 +26,8 @@
     <!-- 错误态 -->
     <view v-else-if="store.error && !store.weather" class="error">
       <text class="error-text">{{ store.error }}</text>
+      <!-- App / 壳端首次使用若未配置后端地址，给出直达入口 -->
+      <text v-if="showServerTip" class="error-tip" @tap="goServerSetting">未配置服务器地址？点此前往「我的 → 服务器设置」</text>
       <button class="retry" @tap="load">重试</button>
     </view>
 
@@ -29,15 +37,15 @@
         <view class="cur-top">
           <view class="cur-temp">{{ Math.round(cur.temperature) }}<text class="unit">°</text></view>
           <view class="cur-right">
-            <text class="cur-icon">{{ weatherIcon(cur.weatherIcon) }}</text>
+            <AppIcon :name="weatherIcon(cur.weatherIcon)" :size="56" :stroke-width="1.3" />
             <text class="cur-text">{{ cur.weatherText }}</text>
           </view>
         </view>
         <view class="cur-meta">
           <text>体感 {{ Math.round(cur.apparentTemp) }}°</text>
-          <text class="dot">·</text>
+          <text class="dot">/</text>
           <text>湿度 {{ cur.humidity }}%</text>
-          <text class="dot">·</text>
+          <text class="dot">/</text>
           <text>{{ cur.windDirText }} {{ Math.round(cur.windSpeed) }} km/h</text>
         </view>
         <view class="cur-cloud">
@@ -62,23 +70,28 @@
 
       <!-- 月相卡片 -->
       <view class="moon-card" @tap="goMoon">
-        <text class="moon-emoji">{{ moonEmoji(today.moon.phaseKey) }}</text>
+        <view class="icon-tile moon-tile">
+          <AppIcon :name="moonIcon(today.moon.phaseKey)" :size="26" />
+        </view>
         <view class="moon-info">
           <text class="moon-name">{{ today.moon.phaseName }}</text>
-          <text class="moon-sub">月龄 {{ today.moon.ageDays }} 天 · 照度 {{ Math.round(today.moon.fraction * 100) }}%</text>
-          <text class="moon-sub">月升 {{ hhmm(today.moon.moonrise) }} · 月落 {{ hhmm(today.moon.moonset) }}</text>
+          <text class="moon-sub">月龄 {{ today.moon.ageDays }} 天 / 照度 {{ Math.round(today.moon.fraction * 100) }}%</text>
+          <text class="moon-sub">月升 {{ hhmm(today.moon.moonrise) }} / 月落 {{ hhmm(today.moon.moonset) }}</text>
         </view>
-        <text class="arrow">›</text>
+        <AppIcon name="chevron-right" :size="16" class="chevron" />
       </view>
 
       <!-- 五大指数 -->
       <view class="section-head">
-        <text class="section-title">拍摄 · 出行指数</text>
-        <text class="section-more" @tap="goDetail">查看详情 ›</text>
+        <text class="section-title">拍摄 / 出行指数</text>
+        <text class="section-more" @tap="goDetail">查看详情</text>
+        <AppIcon name="chevron-right" :size="13" class="section-more-icon" />
       </view>
       <view class="score-grid">
         <view v-for="s in scoreList" :key="s.key" class="score-item">
-          <text class="score-icon">{{ s.icon }}</text>
+          <view class="score-icon">
+            <AppIcon :name="s.icon" :size="22" />
+          </view>
           <text class="score-name">{{ s.name }}</text>
           <text class="score-val" :style="{ color: gradeColor(s.value) }">{{ s.value }}</text>
           <text class="score-grade" :style="{ color: gradeColor(s.value) }">{{ gradeText(s.value) }}</text>
@@ -89,7 +102,7 @@
       <view class="advice-card" v-if="today.advice && today.advice.length">
         <view class="section-title">今日建议</view>
         <view v-for="(a, i) in today.advice" :key="i" class="advice-item">
-          <text class="advice-dot">•</text>
+          <view class="advice-dot" />
           <text class="advice-text">{{ a }}</text>
         </view>
       </view>
@@ -99,10 +112,13 @@
       <scroll-view scroll-x class="hourly-scroll" :show-scrollbar="false">
         <view class="hourly-row">
           <view v-for="(h, i) in hourly24" :key="i" class="hour-item">
-            <text class="hour-time">{{ h.isDay ? '☀' : '☾' }} {{ h.hour }}时</text>
-            <text class="hour-icon">{{ weatherIcon(h.weatherIcon) }}</text>
+            <view class="hour-time">
+              <AppIcon :name="h.isDay ? 'sun' : 'moon'" :size="11" :stroke-width="1.4" />
+              <text>{{ h.hour }}时</text>
+            </view>
+            <AppIcon :name="weatherIcon(h.weatherIcon)" :size="22" class="hour-icon" />
             <text class="hour-temp">{{ Math.round(h.temperature) }}°</text>
-            <text class="hour-cloud">云{{ h.cloud }}%</text>
+            <text class="hour-cloud">云 {{ h.cloud }}%</text>
           </view>
         </view>
       </scroll-view>
@@ -112,31 +128,50 @@
       <view class="daily-list">
         <view v-for="(d, i) in store.daily" :key="i" class="daily-item">
           <text class="daily-date">{{ d.isToday ? '今天' : weekday(d.date) }}</text>
-          <text class="daily-icon">{{ weatherIcon(d.weatherIcon) }}</text>
+          <AppIcon :name="weatherIcon(d.weatherIcon)" :size="20" class="daily-icon" />
           <text class="daily-text">{{ d.weatherText }}</text>
           <view class="daily-temp">
             <text class="temp-max">{{ Math.round(d.tempMax) }}°</text>
             <text class="temp-min">/ {{ Math.round(d.tempMin) }}°</text>
           </view>
-          <text class="daily-moon">{{ moonEmoji(d.moon.phaseKey) }}</text>
+          <AppIcon :name="moonIcon(d.moon.phaseKey)" :size="15" class="daily-moon" />
         </view>
       </view>
     </block>
+
+    <AppTabbar active="index" />
   </view>
 </template>
 
 <script setup>
+/**
+ * pages/index/index.vue —— 首页（天气 + 拍摄指数）
+ * 思路：
+ *  - 数据全部来自 Pinia 的 weather store：onShow/onMounted 时按当前城市拉取，
+ *    下拉刷新强制跳过服务端缓存（refresh=1）；
+ *  - 页面只做展示：当前天气 → 云量三层 → 月相卡片 → 五大指数 → 今日建议 → 逐小时 → 逐日；
+ *  - 定位按钮先走 uni.getLocation，再逆地理编码换成城市名并写回 store；
+ *  - 错误态在 App / 壳端若尚未配置后端地址，额外给出「去服务器设置」的直达提示。
+ */
 import { computed, onMounted } from 'vue'
-import { onPullDownRefresh } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
+import AppIcon from '../../components/AppIcon.vue'
+import AppTabbar from '../../components/AppTabbar.vue'
 import { useWeatherStore } from '../../stores/weather'
-import { SCORE_META, GRADE_TEXT, GRADE_COLOR, MOON_EMOJI } from '../../utils/config'
+import { useThemeStore, applyPageChrome } from '../../stores/theme'
+import { SCORE_META, GRADE_TEXT, GRADE_COLOR, getApiBase } from '../../utils/config'
+import { weatherIconName, moonIconName } from '../../utils/icons'
+import { isApp } from '../../utils/platform'
 import { reverseGeocode } from '../../api/geo'
 
 const store = useWeatherStore()
+const theme = useThemeStore()
 
 const cur = computed(() => store.current || {})
 const today = computed(() => store.today || { moon: {}, sun: {} })
 const hourly24 = computed(() => store.hourly.slice(0, 24))
+// App / WebView 壳端：未配置后端地址时，在错误态里提示去「我的 → 服务器设置」
+const showServerTip = isApp && !getApiBase()
 
 const scoreList = computed(() => {
   const t = today.value
@@ -160,24 +195,11 @@ function gradeOf(v) {
   if (v >= 40) return 'poor'
   return 'bad'
 }
-function moonEmoji(key) {
-  return MOON_EMOJI[key] || '🌙'
-}
-// 后端返回英文图标键（clear/overcast/rain…），映射为 emoji
-const ICON_EMOJI = {
-  clear: '☀️',
-  'mainly-clear': '🌤️',
-  'partly-cloudy': '⛅',
-  overcast: '☁️',
-  fog: '🌫️',
-  drizzle: '🌦️',
-  rain: '🌧️',
-  snow: '🌨️',
-  thunder: '⛈️',
-  unknown: '🌡️',
+function moonIcon(key) {
+  return moonIconName(key)
 }
 function weatherIcon(code) {
-  return ICON_EMOJI[code] || '🌤️'
+  return weatherIconName(code)
 }
 function hhmm(iso) {
   return iso ? iso.slice(11, 16) : '—'
@@ -223,7 +245,11 @@ function goDetail() {
 function goMoon() {
   uni.switchTab({ url: '/pages/moon/moon' })
 }
+function goServerSetting() {
+  uni.switchTab({ url: '/pages/mine/mine' })
+}
 
+onShow(() => applyPageChrome())
 onMounted(load)
 onPullDownRefresh(async () => {
   await store.loadWeather({ refresh: 1 })
@@ -235,8 +261,10 @@ onPullDownRefresh(async () => {
 .page {
   padding: 0 24rpx 40rpx;
   padding-top: calc(var(--status-bar-height) + 20rpx);
+  padding-bottom: calc(170rpx + env(safe-area-inset-bottom));
 }
 
+/* ============ 顶部栏 ============ */
 .topbar {
   display: flex;
   align-items: center;
@@ -246,55 +274,91 @@ onPullDownRefresh(async () => {
 .loc {
   display: flex;
   align-items: center;
-}
-.loc-icon {
-  font-size: 32rpx;
-  margin-right: 8rpx;
+  color: var(--zs-text-1);
+  cursor: pointer;
 }
 .loc-name {
   font-size: 36rpx;
   font-weight: 600;
+  margin-left: 10rpx;
+  color: var(--zs-text-1);
 }
 .loc-arrow {
-  margin-left: 4rpx;
-  color: #8a8f99;
-  font-size: 32rpx;
+  margin-left: 6rpx;
+  color: var(--zs-text-3);
+}
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.icon-btn {
+  width: 60rpx;
+  height: 60rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid var(--zs-line-strong);
+  border-radius: 12rpx;
+  background: var(--zs-card);
+  color: var(--zs-text-2);
+  cursor: pointer;
 }
 .loc-btn {
-  background: #fff;
-  border: 1rpx solid #eceef1;
-  border-radius: 32rpx;
-  padding: 8rpx 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line-strong);
+  border-radius: 12rpx;
+  padding: 10rpx 22rpx;
+  color: var(--zs-primary);
+  cursor: pointer;
 }
 .loc-btn-text {
-  font-size: 26rpx;
-  color: #2f6fed;
+  font-size: 24rpx;
+  color: var(--zs-primary);
+  letter-spacing: 0.06em;
 }
 
 .loading,
 .error {
   padding: 120rpx 0;
   text-align: center;
-  color: #8a8f99;
+  color: var(--zs-text-3);
 }
 .error-text {
   display: block;
   margin-bottom: 24rpx;
-  color: #4b5563;
+  color: var(--zs-text-2);
+}
+.error-tip {
+  display: block;
+  margin-bottom: 28rpx;
+  font-size: 24rpx;
+  color: var(--zs-primary);
+  text-decoration: underline;
 }
 .retry {
   width: 200rpx;
-  background: #2f6fed;
+  background: var(--zs-primary);
   color: #fff;
   font-size: 28rpx;
-  border-radius: 40rpx;
+  border-radius: 12rpx;
 }
 
+/* ============ 当前天气 ============ */
 .cur-card {
-  background: linear-gradient(160deg, #2f6fed, #16b8a6);
-  border-radius: 28rpx;
+  background: linear-gradient(140deg, #2f6fed 0%, #1e8fe0 52%, #16b8a6 100%);
+  border-radius: 20rpx;
   padding: 40rpx 36rpx;
   color: #fff;
+  position: relative;
+  overflow: hidden;
+}
+html.dark .cur-card {
+  background: linear-gradient(140deg, #1b3a8f 0%, #155586 52%, #0e6b66 100%);
+  border: 1rpx solid rgba(255, 255, 255, 0.08);
 }
 .cur-top {
   display: flex;
@@ -305,6 +369,7 @@ onPullDownRefresh(async () => {
   font-size: 120rpx;
   font-weight: 200;
   line-height: 1;
+  letter-spacing: -0.02em;
 }
 .unit {
   font-size: 56rpx;
@@ -313,28 +378,27 @@ onPullDownRefresh(async () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-}
-.cur-icon {
-  font-size: 72rpx;
+  color: #fff;
 }
 .cur-text {
   font-size: 30rpx;
-  margin-top: 8rpx;
+  margin-top: 10rpx;
 }
 .cur-meta {
   margin-top: 24rpx;
-  font-size: 26rpx;
+  font-size: 24rpx;
   opacity: 0.92;
+  letter-spacing: 0.02em;
 }
 .dot {
   margin: 0 12rpx;
-  opacity: 0.6;
+  opacity: 0.55;
 }
 .cur-cloud {
   display: flex;
   margin-top: 28rpx;
   padding-top: 24rpx;
-  border-top: 1rpx solid rgba(255, 255, 255, 0.25);
+  border-top: 1rpx solid rgba(255, 255, 255, 0.22);
 }
 .cloud-item {
   flex: 1;
@@ -352,56 +416,81 @@ onPullDownRefresh(async () => {
   margin-top: 4rpx;
 }
 
+/* ============ 图标容器（机能方形标签） ============ */
+.icon-tile {
+  width: 84rpx;
+  height: 84rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--zs-icon-bg);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 12rpx;
+  color: var(--zs-text-2);
+  flex-shrink: 0;
+}
+.moon-tile {
+  margin-right: 24rpx;
+}
+
+/* ============ 月相卡片 ============ */
 .moon-card {
   display: flex;
   align-items: center;
-  background: #fff;
-  border-radius: 24rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 20rpx;
   padding: 28rpx;
   margin-top: 24rpx;
-}
-.moon-emoji {
-  font-size: 72rpx;
-  margin-right: 24rpx;
+  cursor: pointer;
 }
 .moon-info {
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 .moon-name {
   font-size: 32rpx;
   font-weight: 600;
+  color: var(--zs-text-1);
 }
 .moon-sub {
   font-size: 24rpx;
-  color: #8a8f99;
+  color: var(--zs-text-3);
   margin-top: 6rpx;
 }
-.arrow {
-  color: #c0c4cc;
-  font-size: 36rpx;
+.chevron {
+  color: var(--zs-text-3);
 }
 
+/* ============ 分区标题 ============ */
 .section-title {
   font-size: 30rpx;
   font-weight: 600;
   margin: 32rpx 8rpx 20rpx;
+  color: var(--zs-text-1);
+  letter-spacing: 0.02em;
 }
 .section-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   margin: 32rpx 8rpx 20rpx;
 }
 .section-head .section-title {
+  flex: 1;
   margin: 0;
 }
 .section-more {
   font-size: 24rpx;
-  color: #2f6fed;
+  color: var(--zs-primary);
+}
+.section-more-icon {
+  color: var(--zs-primary);
+  margin-left: 2rpx;
 }
 
+/* ============ 五大指数 ============ */
 .score-grid {
   display: flex;
   flex-wrap: wrap;
@@ -409,129 +498,158 @@ onPullDownRefresh(async () => {
 }
 .score-item {
   width: calc((100% - 40rpx) / 3);
-  background: #fff;
-  border-radius: 20rpx;
-  padding: 24rpx 0;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 16rpx;
+  padding: 26rpx 0 22rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 .score-icon {
-  font-size: 40rpx;
+  width: 60rpx;
+  height: 60rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--zs-icon-bg);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 12rpx;
+  color: var(--zs-text-2);
 }
 .score-name {
   font-size: 24rpx;
-  color: #4b5563;
-  margin-top: 8rpx;
+  color: var(--zs-text-2);
+  margin-top: 12rpx;
 }
 .score-val {
   font-size: 48rpx;
   font-weight: 700;
   margin-top: 4rpx;
+  line-height: 1.2;
 }
 .score-grade {
   font-size: 22rpx;
 }
 
+/* ============ 今日建议 ============ */
 .advice-card {
-  background: #fff;
-  border-radius: 20rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 16rpx;
   padding: 8rpx 24rpx 20rpx;
+  margin-top: 24rpx;
+}
+.advice-card .section-title {
+  margin: 16rpx 0 12rpx;
 }
 .advice-item {
   display: flex;
+  align-items: flex-start;
   margin-bottom: 12rpx;
 }
 .advice-dot {
-  color: #16b8a6;
-  margin-right: 12rpx;
+  width: 8rpx;
+  height: 8rpx;
+  margin-top: 14rpx;
+  margin-right: 14rpx;
+  background: var(--zs-accent);
+  flex-shrink: 0;
 }
 .advice-text {
   flex: 1;
   font-size: 26rpx;
-  color: #4b5563;
+  color: var(--zs-text-2);
 }
 
+/* ============ 逐小时 ============ */
 .hourly-scroll {
   white-space: nowrap;
   width: 100%;
 }
 .hourly-row {
   display: inline-flex;
-  gap: 16rpx;
+  gap: 12rpx;
   padding-bottom: 8rpx;
 }
 .hour-item {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  background: #fff;
-  border-radius: 16rpx;
-  padding: 20rpx 16rpx;
-  min-width: 120rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 14rpx;
+  padding: 20rpx 14rpx;
+  min-width: 116rpx;
 }
 .hour-time {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
   font-size: 22rpx;
-  color: #8a8f99;
+  color: var(--zs-text-3);
 }
 .hour-icon {
-  font-size: 36rpx;
-  margin: 10rpx 0;
+  margin: 12rpx 0 10rpx;
+  color: var(--zs-text-1);
 }
 .hour-temp {
   font-size: 28rpx;
   font-weight: 600;
+  color: var(--zs-text-1);
 }
 .hour-cloud {
   font-size: 20rpx;
-  color: #8a8f99;
+  color: var(--zs-text-3);
 }
 
+/* ============ 7 天预报 ============ */
 .daily-list {
-  background: #fff;
-  border-radius: 20rpx;
-  padding: 8rpx 24rpx;
+  background: var(--zs-card);
+  border: 1rpx solid var(--zs-line);
+  border-radius: 16rpx;
+  padding: 4rpx 24rpx;
 }
 .daily-item {
   display: flex;
   align-items: center;
-  padding: 20rpx 0;
-  border-bottom: 1rpx solid #f2f3f5;
+  padding: 22rpx 0;
+  border-bottom: 1rpx solid var(--zs-line);
 }
 .daily-item:last-child {
   border-bottom: none;
 }
 .daily-date {
-  width: 100rpx;
+  width: 96rpx;
   font-size: 26rpx;
-  color: #4b5563;
+  color: var(--zs-text-2);
 }
 .daily-icon {
-  font-size: 32rpx;
   width: 60rpx;
-  text-align: center;
+  color: var(--zs-text-1);
 }
 .daily-text {
   flex: 1;
   font-size: 26rpx;
-  color: #4b5563;
+  color: var(--zs-text-2);
 }
 .daily-temp {
   display: flex;
   align-items: baseline;
-  width: 160rpx;
+  width: 150rpx;
   justify-content: flex-end;
 }
 .temp-max {
   font-size: 28rpx;
   font-weight: 600;
+  color: var(--zs-text-1);
 }
 .temp-min {
   font-size: 24rpx;
-  color: #8a8f99;
+  color: var(--zs-text-3);
 }
 .daily-moon {
-  font-size: 30rpx;
-  margin-left: 16rpx;
+  margin-left: 18rpx;
+  color: var(--zs-text-2);
 }
 </style>
