@@ -206,6 +206,7 @@ import AppTabbar from '../../components/AppTabbar.vue'
 import { fetchMapLayers } from '../../api/weather'
 import { createMapGesture } from '../../utils/mapGesture'
 import { applyPageChrome } from '../../stores/theme'
+import { getApiBase } from '../../utils/config'
 
 const TILE = 256
 const SPAN = 1 // 中国区半边跨度，共 3×3 块瓦片（减量加速）
@@ -425,11 +426,15 @@ async function loadLayers() {
 async function warmChinaTiles() {
   const l = chinaActiveLayer.value
   if (!l || !l.date || !l.urlTemplate) return
+  // 只有后端代理模式（urlTemplate 为 /api/map/tile?...）才需要预热；
+  // 本机离线模式下瓦片直接指向 NASA GIBS，无需也不能预热
+  if (!l.urlTemplate.startsWith('/api/')) return
   const z = chinaZoom.value
   const { x, y } = lonLatToTile(chinaCenter.value.lon, chinaCenter.value.lat, z)
   try {
+    const base = getApiBase().replace(/\/$/, '')
     await uni.request({
-      url: `/api/map/warm?layer=${l.id}&date=${l.date}&z=${z}&cx=${x}&cy=${y}&span=${SPAN}`,
+      url: `${base}/api/map/warm?layer=${l.id}&date=${l.date}&z=${z}&cx=${x}&cy=${y}&span=${SPAN}`,
       method: 'GET',
       timeout: 20000,
     })

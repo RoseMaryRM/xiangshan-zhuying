@@ -2,10 +2,13 @@
  * request.js —— 统一请求封装
  * - H5 端走 vite devServer 的 /api 代理
  * - 小程序 / App 端走绝对地址（打包后由 config 决定）
+ * - 移动 App / 壳 APK 未配置服务器地址时进入「本机离线模式」：不发网络请求，
+ *   直接由 client/src/local/api.js 在手机本地计算并返回同样结构的数据（独立运行）
  * - 已登录时自动附带 Authorization: Bearer <token>
  * - 401 时自动清除本地登录态并广播 auth:expired 事件
  */
-import { getApiBase } from './config'
+import { getApiBase, isLocalMode } from './config'
+import { localRequest } from '../local/api'
 
 const TOKEN_KEY = 'zs_token'
 const USER_KEY = 'zs_user'
@@ -54,6 +57,32 @@ export function request(opts = {}) {
     params = null,
     timeout = 15000,
   } = opts
+
+  // 本机离线模式（移动 App / 壳 APK 且未配置服务器）：不走网络，由本地引擎直接应答
+  if (isLocalMode()) {
+    const token = getToken()
+    return localRequest({ url, method, data, params, token }).then(
+      (body) => body,
+      (err) => {
+        const statusCode = (err && err.statusCode) || 0
+        const code = (err && err.code) || ''
+        const msg = (err && err.message) || '本机处理失败'
+        // 与网络请求分支保持一致的登录态失效处理
+        if (statusCode === 401 && token && code !== 'LOGIN_FAILED') {
+          clearAuthStorage()
+          try {
+            uni.$emit('auth:expired', { code, message: msg })
+          } catch {
+            /* ignore */
+          }
+        }
+        const e = new Error(msg)
+        e.statusCode = statusCode
+        e.code = code
+        throw e
+      }
+    )
+  }
 
   return new Promise((resolve, reject) => {
     const token = getToken()

@@ -26,8 +26,9 @@
     <!-- 错误态 -->
     <view v-else-if="store.error && !store.weather" class="error">
       <text class="error-text">{{ store.error }}</text>
-      <!-- App / 壳端首次使用若未配置后端地址，给出直达入口 -->
-      <text v-if="showServerTip" class="error-tip" @tap="goServerSetting">未配置服务器地址？点此前往「我的 → 服务器设置」</text>
+      <!-- 本机离线模式：天气直连 Open-Meteo，失败通常是手机网络问题；远程模式才提示去服务器设置 -->
+      <text v-if="isLocal" class="error-tip">本机离线模式：请检查手机网络后重试</text>
+      <text v-else-if="showServerTip" class="error-tip" @tap="goServerSetting">未配置服务器地址？点此前往「我的 → 服务器设置」</text>
       <button class="retry" @tap="load">重试</button>
     </view>
 
@@ -159,7 +160,7 @@ import AppIcon from '../../components/AppIcon.vue'
 import AppTabbar from '../../components/AppTabbar.vue'
 import { useWeatherStore } from '../../stores/weather'
 import { useThemeStore, applyPageChrome } from '../../stores/theme'
-import { SCORE_META, GRADE_TEXT, GRADE_COLOR, getApiBase } from '../../utils/config'
+import { SCORE_META, GRADE_TEXT, GRADE_COLOR, isLocalMode } from '../../utils/config'
 import { weatherIconName, moonIconName } from '../../utils/icons'
 import { isApp } from '../../utils/platform'
 import { reverseGeocode } from '../../api/geo'
@@ -170,8 +171,10 @@ const theme = useThemeStore()
 const cur = computed(() => store.current || {})
 const today = computed(() => store.today || { moon: {}, sun: {} })
 const hourly24 = computed(() => store.hourly.slice(0, 24))
-// App / WebView 壳端：未配置后端地址时，在错误态里提示去「我的 → 服务器设置」
-const showServerTip = isApp && !getApiBase()
+// 本机离线模式（APK 未配置服务器）：天气/月相全部在手机本地计算，不依赖后端
+const isLocal = isLocalMode()
+// 远程模式（App / WebView 壳已填写服务器地址）：请求失败时提示去「我的 → 服务器设置」检查地址
+const showServerTip = isApp && !isLocal
 
 const scoreList = computed(() => {
   const t = today.value

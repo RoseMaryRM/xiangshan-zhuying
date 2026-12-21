@@ -1,9 +1,11 @@
 /**
  * api/upload.js —— 图片上传（头像 / 作品图）
  * 后端接口：POST /api/upload，字段名 file，需登录，最大 5MB
+ * 本机离线模式（APK 独立运行）：不经过网络，由 local/upload.js 压缩成 dataURL 存本地
  */
-import { getApiBase } from '../utils/config'
+import { getApiBase, isLocalMode } from '../utils/config'
 import { getToken } from '../utils/request'
+import { uploadImageLocal } from '../local/upload'
 
 /**
  * 上传单张图片
@@ -11,6 +13,7 @@ import { getToken } from '../utils/request'
  * @returns {Promise<{ url: string, size: number }>}
  */
 export function uploadImage(filePath) {
+  if (isLocalMode()) return uploadImageLocal(filePath)
   return new Promise((resolve, reject) => {
     const token = getToken()
     const base = getApiBase().replace(/\/$/, '')

@@ -4,10 +4,15 @@
  * 设计思路（双端同步）：
  *  - H5 浏览器开发 / Electron 桌面端：页面与后端同源，API_BASE 留空走相对路径
  *    （开发环境由 vite 代理 /api、/uploads 到 127.0.0.1:8787；EXE 由内置后端同源托管页面）
- *  - 移动 App（原生 App / WebView 壳 APK）：页面在手机上，必须知道后端地址，
- *    优先级为：本地存储 zs_api_base（「我的 → 服务器设置」里填写的）> 构建期环境变量 VITE_API_BASE > 空
- *  - 这样同一个 APK 可以在答辩现场随时改服务器地址，不用重新打包
+ *  - 移动 App（原生 App / WebView 壳 APK）：
+ *      · 未配置远程服务器 → 本机离线模式（isLocalMode()），所有 /api 由 client/src/local 在手机本地实现，
+ *        APK 不依赖电脑后端即可独立运行（天气直连 Open-Meteo，月相本地星历计算，账号存本地）；
+ *      · 在「我的 → 服务器设置」填写地址（存 zs_api_base）→ 远程模式，请求发往该后端；
+ *  - 优先级：本地存储 zs_api_base > 构建期环境变量 VITE_API_BASE > 空
+ *  - 这样同一个 APK 既能独立运行，也能在答辩现场随时改服务器地址，不用重新打包
  */
+import { isApp } from './platform'
+
 export const API_BASE = (import.meta.env && import.meta.env.VITE_API_BASE) || ''
 
 const API_BASE_KEY = 'zs_api_base'
@@ -29,6 +34,15 @@ export function getApiBase() {
     /* 存储不可用时回退到构建期配置 */
   }
   return API_BASE
+}
+
+/**
+ * 是否处于「本机离线模式」：
+ *  - 浏览器 H5 / 桌面 EXE：页面与后端同源，始终走真实后端（false）；
+ *  - 移动 App / WebView 壳 APK 且未填写服务器地址：返回 true，由 client/src/local 在手机本地响应接口。
+ */
+export function isLocalMode() {
+  return isApp && !getApiBase()
 }
 
 /** 保存 / 清空服务器地址（返回规整后的值） */

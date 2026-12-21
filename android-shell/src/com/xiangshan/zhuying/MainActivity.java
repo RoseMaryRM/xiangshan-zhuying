@@ -134,14 +134,17 @@ public class MainActivity extends Activity {
       Map<String, String> headers = new HashMap<>();
       // 带 hash 的静态资源长缓存，入口 html 不缓存，方便升级壳内资源
       headers.put("Cache-Control", ext.equals("html") ? "no-cache" : "public, max-age=31536000");
+      // 关键：虚拟源同样返回 CORS 头，避免 WebView 对自定义 scheme 源的跨域拦截
+      headers.put("Access-Control-Allow-Origin", "*");
       response.setResponseHeaders(headers);
       return response;
     } catch (IOException e) {
+      Log.w(TAG, "serveAsset miss: " + assetPath + " -> " + e);
       return null;
     }
   }
 
-  /** 页面导航控制：站内地址留在 WebView；外链（darkmap 原站、资讯原文等）交系统浏览器 */
+  /** 页面导航控制：站内地址与 darkmap 留在 WebView；其他外链（资讯原文等）交系统浏览器 */
   private class ShellClient extends WebViewClient {
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -153,7 +156,10 @@ public class MainActivity extends Activity {
       Uri uri = request.getUrl();
       if (uri == null) return false;
       String scheme = uri.getScheme();
-      if (("http".equals(scheme) || "https".equals(scheme)) && !APP_HOST.equals(uri.getHost())) {
+      String host = uri.getHost() == null ? "" : uri.getHost();
+      // 光污染地图 darkmap.cn：允许在 WebView 顶层打开（不依赖后端反代，返回键可回到应用）
+      boolean isDarkmap = host.equals("darkmap.cn") || host.endsWith(".darkmap.cn");
+      if (("http".equals(scheme) || "https".equals(scheme)) && !APP_HOST.equals(host) && !isDarkmap) {
         try {
           startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (Exception e) {
@@ -217,10 +223,19 @@ public class MainActivity extends Activity {
 
   @Override
   public void onBackPressed() {
-    // 页面内可回退（uni-app H5 使用 history 路由）时优先回退，否则退出应用
-    if (webView != null && webView.canGoBack()) {
-      webView.goBack();
-      return;
+    if (webView != null) {
+      String url = webView.getUrl();
+      // 当前停留在外部页面（如本机离线模式直接打开的 darkmap.cn）：返回键直接回到应用首页，
+      // 避免外部站点的 history 被替换后 canGoBack()=false 导致一按返回就退出整个应用
+      if (url != null && !url.startsWith("http://" + APP_HOST)) {
+        webView.loadUrl(START_URL);
+        return;
+      }
+      // 页面内可回退（uni-app H5 使用 history 路由）时优先回退，否则退出应用
+      if (webView.canGoBack()) {
+        webView.goBack();
+        return;
+      }
     }
     super.onBackPressed();
   }

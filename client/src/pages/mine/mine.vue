@@ -71,18 +71,20 @@ const store = useUserStore()
 
 /**
  * 服务器设置（仅 App / WebView 壳显示）
- * 思路：APK 里的页面跑在手机上，必须知道后端地址；地址存本地存储 zs_api_base，
- * 请求封装每次发请求时动态读取，改完地址重新加载即可生效，无需重新打包。
+ * 思路：APK 默认「本机离线模式」——不填地址时天气/月相/账号/云图全部在手机本地完成，独立运行；
+ * 填写后端地址后切换为「远程模式」，请求发往该后端（存本地存储 zs_api_base，请求封装每次动态读取）。
  */
 const showServerSetting = isApp
 const serverBase = ref(getApiBase())
-const serverText = computed(() => serverBase.value || '未设置，点击填写后端地址')
+const serverText = computed(() =>
+  serverBase.value ? `远程服务器：${serverBase.value}` : '本机离线模式（独立运行），点击可切换远程服务器'
+)
 
 function editServer() {
   uni.showModal({
-    title: '服务器地址',
+    title: '服务器地址（留空 = 本机离线模式）',
     editable: true,
-    placeholderText: '如 http://192.168.1.10:8787',
+    placeholderText: '如 http://192.168.1.10:8787，留空则本机独立运行',
     content: serverBase.value,
     confirmText: '保存',
     cancelText: '取消',
@@ -90,14 +92,14 @@ function editServer() {
       if (!res.confirm) return
       const raw = res.content == null ? '' : String(res.content).trim()
       const next = normalizeApiBase(raw)
-      // 允许留空恢复默认；非空时必须是 http(s) 地址
+      // 允许留空恢复本机离线模式；非空时必须是 http(s) 地址
       if (raw && !/^https?:\/\/[^\s/]+/i.test(next)) {
         uni.showToast({ title: '地址格式不正确', icon: 'none' })
         return
       }
       setApiBase(next)
       serverBase.value = getApiBase()
-      uni.showToast({ title: next ? '已保存，正在重新加载' : '已恢复默认地址', icon: 'none' })
+      uni.showToast({ title: next ? '已保存，正在重新加载' : '已切换为本机离线模式', icon: 'none' })
       setTimeout(() => {
         // 重新加载页面让新的 API 地址对所有请求生效
         // #ifdef H5

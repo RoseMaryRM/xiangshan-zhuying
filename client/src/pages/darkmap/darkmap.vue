@@ -83,7 +83,7 @@ import { ref, computed, onMounted } from 'vue'
 import AppIcon from '../../components/AppIcon.vue'
 // #ifdef H5
 import { isShell } from '../../utils/platform'
-import { getApiBase } from '../../utils/config'
+import { getApiBase, isLocalMode } from '../../utils/config'
 // #endif
 
 const targetUrl = 'https://www.darkmap.cn/'
@@ -108,6 +108,8 @@ const webviewStyles = {
 //  - 浏览器 / 桌面：页面与后端同机，iframe 直接访问本机 8788 的 darkmap 透明代理
 //  - WebView 壳：页面在手机本地，代理在后端服务器上 → 取「服务器设置」的主机名 + 8788 端口
 const DARKMAP_PROXY_PORT = 8788
+// 本机离线模式（APK 未配置服务器）：没有 darkmap 反代服务，直接在 WebView 顶层打开原站
+const localStandalone = isShell && isLocalMode()
 const embedUnsupported = !isShell && typeof window !== 'undefined' && window.location.protocol === 'https:'
 const proxyUrl = (() => {
   if (isShell) {
@@ -190,6 +192,11 @@ onMounted(() => {
     statusBarHeight.value = 0
   }
   // #ifdef H5
+  // 本机离线模式：无后端反代，当前 WebView 顶层直接打开 darkmap.cn（系统返回键可回退到应用）
+  if (localStandalone) {
+    window.location.href = targetUrl
+    return
+  }
   probeProxy()
   // #endif
 })

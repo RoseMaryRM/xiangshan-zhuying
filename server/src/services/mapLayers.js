@@ -20,7 +20,7 @@ import { config } from '../config.js';
  * 变量：{date}（YYYY-MM-DD）、{z}/{y}/{x}
  * 中国区可用性：
  *  - Himawari_AHI_Band13_Clean_Infrared（红外云图）：Level6 层可用（本初子午线东侧覆盖东亚）
- *  - VIIRS_SNPP_CorrectedReflectance_TrueColor（真彩色）：Level9 层可用
+ *  - VIIRS_NOAA20_CorrectedReflectance_TrueColor（真彩色）：Level9 层可用（SNPP 同产品已下线返回 404）
  *  - GOES-East 仅覆盖美洲，中国区空白，不纳入
  */
 const GIBS_LAYERS = [
@@ -53,12 +53,11 @@ const GIBS_LAYERS = [
     matrixSet: 'Level9',
     tileMatrixSet: 'GoogleMapsCompatible_Level9',
     urlTemplate:
-      'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/{date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpeg',
+      'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/{date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpeg',
     ext: 'jpeg',
     maxZoom: 9,
-    // VIIRS 真彩色在 GIBS 存在数据回填延迟（可达数周），需较大回退天数；
-    // 探测结果有 1 小时缓存，仅服务启动后首次请求较慢。
-    probeMaxBackDays: 60,
+    // VIIRS 真彩色在 GIBS 存在数据回填延迟，需回退若干天；探测结果有 1 小时缓存。
+    probeMaxBackDays: 15,
     legend: '真实地表色彩，白天可见',
     timeStep: 'daily',
   },

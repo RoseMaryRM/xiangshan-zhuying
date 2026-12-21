@@ -16,6 +16,7 @@ xiangshan-zhuying/
 │  │  ├─ stores/            theme 主题（浅色/夜晚）· user 登录态 · weather 天气
 │  │  ├─ components/        AppIcon 内联 SVG 图标 · AppTabbar 自定义底部导航
 │  │  ├─ api/               weather / geo / auth / upload
+│  │  ├─ local/            本机离线引擎（APK 独立运行）：api 路由 · store 账号 · upload · engine/ 天文/天气/指数/云图
 │  │  ├─ utils/             request 请求封装 · config 运行配置 · platform 平台识别 · icons 图标库
 │  │  └─ manifest.json      App 打包配置（包名、权限、版本）
 │  └─ dist/build/           构建产物（h5 / app，可重新生成）
@@ -82,8 +83,10 @@ cd server && npm test
 |---|---|---|---|
 | 浏览器 H5 | `#ifdef H5` | `isWeb` | 相对路径 `/api`（vite 代理 / 同源） |
 | Windows EXE | `#ifdef H5` | `window.desktop.isDesktop`（preload 注入） | 同源 `http://127.0.0.1:{随机端口}/`（内置后端） |
-| Android APK（壳） | `#ifdef H5` | User-Agent 含 `XiangshanApp` | 「我的 → 服务器设置」里填写的地址（存 `zs_api_base`） |
+| Android APK（壳） | `#ifdef H5` | User-Agent 含 `XiangshanApp` | **默认本机离线模式**（不依赖后端）；在「我的 → 服务器设置」填地址后切为远程后端 |
 | 原生 App（HBuilderX） | `#ifdef APP-PLUS` | 条件编译常量 | 同上，可配「服务器设置」 |
+
+- **本机离线模式（APK 独立运行）**：`utils/config.js` 的 `isLocalMode() = isApp && !getApiBase()`。命中时 `utils/request.js` 不发 HTTP，改调 `local/api.js` 的 `localRequest()`，返回与后端同构的数据；头像上传改走 `local/upload.js`（canvas 压缩为 dataURL）。本地引擎在 `client/src/local/engine/`，由 `server/src/services/` 的纯 JS 模块同步而来（`astro / weatherCodes / score / weather / geo / mapLayers`），天气与逆地理直连 Open-Meteo / BigDataCloud，月相用 `astronomy-engine` 本地计算，云图直连 NASA GIBS，账号存 `localStorage.zs_local_users`（内置演示账号 `demo / demo123`）。本机模式下光污染地图在 WebView 内直接打开 darkmap.cn。
 
 - **主题**：浅色 / 夜晚两套 CSS 变量，`html.dark` 切换；真源是本地存储 `zs_theme`，启动恢复 + 导航拦截器补套 + MutationObserver 自愈（H5），App 端向 webview 注入 class（见 `stores/theme.js`）。
 - **图标**：`utils/icons.js` 内联 24×24 线性 SVG，`components/AppIcon.vue` 渲染，跟随 `currentColor` 自动适配夜晚模式。
@@ -139,10 +142,9 @@ cd android-shell
 node scripts/build-apk.mjs        # 输出 android-shell/release/向山逐影-1.0.0.apk
 ```
 
-- 壳工程用 `shouldInterceptRequest` 把 `http://appassets.local/**` 映射到 `assets/public/**`（即 H5 产物），页面拥有稳定 http 源；
-- 已补齐：文件选择（头像上传）、定位授权、返回键回退、外链交系统浏览器、混合内容放行；
-- 手机与后端需在同一局域网，后端以 `HOST=0.0.0.0 npm start` 启动（并放行防火墙 8787 / 8788 端口）；
-- 首次打开 APK：首页会提示「未配置服务器地址」→ 进入「我的 → 服务器设置」填 `http://<电脑IP>:8787` 即可；
+- 壳工程用 `shouldInterceptRequest` 把 `http://appassets.local/**` 映射到 `assets/public/**`（即 H5 产物），页面拥有稳定 http 源；assets 用 `jar --update -C BUILD_DIR assets` 追加（aapt2 `-A` 在 Windows 会写入反斜杠条目名，导致 AssetManager 找不到文件）；
+- 已补齐：文件选择（头像上传）、定位授权、返回键回退、混合内容放行；外链交系统浏览器，darkmap.cn 留在 WebView 内；按返回键在非首页时回到首页而非退出；
+- **安装即用，默认本机离线模式**：天气/月相/云图/账号均在手机本地完成（需手机可访问互联网），无需电脑与后端；「我的 → 服务器设置」留空即本机模式，填 `http://<电脑IP>:8787` 切回远程后端（此时电脑后端需 `HOST=0.0.0.0 npm start` 并放行防火墙 8787 / 8788 端口），清空保存即切回本机模式；
 - 签名使用脚本自动生成的调试 keystore（`android-shell/build/xiangshan.keystore`，口令 `xiangshan123`），正式发布请替换。
 
 **方式 B（uni-app 原生 App 资源）：HBuilderX 云打包**
@@ -173,7 +175,7 @@ cd client && npm run build:app    # 输出 client/dist/build/app
 
 ## 六、常见问题
 
-- **首页一直转圈 / 报网络异常**：确认后端已启动；手机端确认「我的 → 服务器设置」地址正确、与电脑同一 Wi-Fi、防火墙放行 8787。
-- **光污染地图提示代理不可用**：确认后端已启动且 8788 端口未被占用；手机端还需放行防火墙 8788。
+- **首页一直转圈 / 报网络异常**：APK 本机模式先确认手机能上网（天气/云图需联网）；若配置了远程后端，确认后端已启动、地址正确、与电脑同一 Wi-Fi、防火墙放行 8787；想恢复独立运行把「我的 → 服务器设置」清空保存。
+- **光污染地图提示代理不可用**：APK 本机模式直接在 WebView 内打开 darkmap.cn，无需代理；H5 / EXE 模式确认后端已启动且 8788 端口未被占用；远程模式下手机端还需放行防火墙 8788。
 - **EXE 启动失败**：查看 `%APPDATA%/向山逐影/logs/server.log`；若 8787 被占用不影响 EXE（EXE 会自动选空闲端口）。
 - **夜晚模式偶尔回到浅色**：主题以 `localStorage.zs_theme` 为唯一真源，已在启动、导航完成、页面显示三个时机补套，必要时清缓存重试。

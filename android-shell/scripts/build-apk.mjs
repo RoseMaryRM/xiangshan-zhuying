@@ -147,6 +147,9 @@ run(java, ['-cp', d8Jar, 'com.android.tools.r8.D8', '--release', '--min-api', '2
 const resZip = path.join(BUILD_DIR, 'res.zip')
 run(aapt2, ['compile', '--dir', resDir, '-o', resZip])
 const baseApk = path.join(BUILD_DIR, 'base.apk')
+// 注意：不用 aapt2 的 -A 参数携带 assets。Windows 版 aapt2 用 -A 写入 APK 时会把资源路径写成反斜杠
+// （assets\public\index.html），Android 的 AssetManager 只认正斜杠，导致 getAssets().open("public/index.html")
+// 抛 FileNotFoundException、WebView 报 ERR_NAME_NOT_RESOLVED。改为链接后用 jar 追加 assets，路径分隔符恒为 /。
 run(aapt2, [
   'link',
   '-o',
@@ -155,8 +158,6 @@ run(aapt2, [
   platformJar,
   '--manifest',
   path.join(SHELL_DIR, 'AndroidManifest.xml'),
-  '-A',
-  path.join(BUILD_DIR, 'assets'),
   '--java',
   path.join(BUILD_DIR, 'gen'),
   '--min-sdk-version',
@@ -172,8 +173,18 @@ run(aapt2, [
 ])
 log('aapt2 链接完成：base.apk')
 
-// 把 classes.dex 追加进 APK（jar 工具可直接更新 zip 结构）
-run(jarTool, ['--update', '--file', baseApk, '-C', dexDir, 'classes.dex'])
+// 把 classes.dex 与 assets 追加进 APK（jar 工具可直接更新 zip 结构，且统一使用 / 作为路径分隔符）
+run(jarTool, [
+  '--update',
+  '--file',
+  baseApk,
+  '-C',
+  dexDir,
+  'classes.dex',
+  '-C',
+  BUILD_DIR,
+  'assets',
+])
 
 // ---------- 6. zipalign 对齐 ----------
 const alignedApk = path.join(BUILD_DIR, 'aligned.apk')
