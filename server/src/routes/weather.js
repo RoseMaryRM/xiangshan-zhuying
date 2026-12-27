@@ -25,7 +25,10 @@ router.get('/weather', optionalAuth, async (req, res) => {
 
   try {
     const data = await getWeather(latitude, longitude, { name, days, forceRefresh: refresh });
-    if (req.user) recordHistory(req.app.locals.db, req.user.id, name || data.location.name || '未命名地点', latitude, longitude);
+    if (req.user) {
+      // 查询历史失败不影响天气返回（recordHistory 内部已捕获异常）
+      await recordHistory(req.app.locals.db, req.user.id, name || data.location.name || '未命名地点', latitude, longitude);
+    }
     res.json(data);
   } catch (err) {
     if (err instanceof WeatherError) throw new ApiError(err.message, err.status, 'WEATHER_UNAVAILABLE');
@@ -56,21 +59,21 @@ router.get('/moon', (req, res) => {
   res.json({ start_date: startDate, timezone_offset_seconds: offsetSec, items });
 });
 
-function recordHistory(db, userId, city, lat, lon) {
+async function recordHistory(db, userId, city, lat, lon) {
   try {
-    const last = db
-      .prepare('SELECT city, searched_at FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(userId);
+    const last = await db.get('SELECT city, searched_at FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT 1', userId);
     const now = Date.now();
     if (last && last.city === city) {
       const t = Date.parse(`${last.searched_at.replace(' ', 'T')}+08:00`);
       if (Number.isFinite(t) && now - t < 10 * 60 * 1000) return; // 10 分钟内同城市去重
     }
-    db.prepare('INSERT INTO search_history (user_id, city, latitude, longitude) VALUES (?, ?, ?, ?)').run(userId, city, lat, lon);
+    await db.run('INSERT INTO search_history (user_id, city, latitude, longitude) VALUES (?, ?, ?, ?)', userId, city, lat, lon);
     // 仅保留最近 100 条
-    db.prepare(
-      'DELETE FROM search_history WHERE user_id = ? AND id NOT IN (SELECT id FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT 100)'
-    ).run(userId, userId);
+    await db.run(
+      'DELETE FROM search_history WHERE user_id = ? AND id NOT IN (SELECT id FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT 100)',
+      userId,
+      userId
+    );
   } catch {
     /* 历史记录失败不影响主流程 */
   }

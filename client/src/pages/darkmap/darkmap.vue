@@ -83,7 +83,7 @@ import { ref, computed, onMounted } from 'vue'
 import AppIcon from '../../components/AppIcon.vue'
 // #ifdef H5
 import { isShell } from '../../utils/platform'
-import { getApiBase, isLocalMode } from '../../utils/config'
+import { getApiBase } from '../../utils/config'
 // #endif
 
 const targetUrl = 'https://www.darkmap.cn/'
@@ -108,8 +108,10 @@ const webviewStyles = {
 //  - 浏览器 / 桌面：页面与后端同机，iframe 直接访问本机 8788 的 darkmap 透明代理
 //  - WebView 壳：页面在手机本地，代理在后端服务器上 → 取「服务器设置」的主机名 + 8788 端口
 const DARKMAP_PROXY_PORT = 8788
-// 本机离线模式（APK 未配置服务器）：没有 darkmap 反代服务，直接在 WebView 顶层打开原站
-const localStandalone = isShell && isLocalMode()
+// WebView 壳 APK（本机离线模式与远程模式都一样）：
+// 页面跑在手机本地、云端/后端只有一个对外端口，拿不到 8788 反代 → 直接在 WebView 顶层打开 darkmap.cn，
+// 与原生 App 的 <web-view> 效果一致，系统返回键由 MainActivity 处理回首页
+const shellDirect = isShell
 const embedUnsupported = !isShell && typeof window !== 'undefined' && window.location.protocol === 'https:'
 const proxyUrl = (() => {
   if (isShell) {
@@ -141,7 +143,7 @@ let probeAbort = null
 
 const frameErrorText = computed(() =>
   embedUnsupported
-    ? '当前页面为 HTTPS，浏览器不允许嵌入本地 HTTP 代理，请在新窗口打开原站。'
+    ? '当前页面为 HTTPS，且未检测到同源内嵌代理（云端部署不提供 8788 代理），请在新窗口打开原站。'
     : isShell
       ? `未检测到 darkmap 内嵌代理（服务器 ${DARKMAP_PROXY_PORT} 端口）。请确认手机与后端在同一局域网、后端已启动且防火墙放行 ${DARKMAP_PROXY_PORT} 端口，或点击「在浏览器中打开原站」。`
       : `未检测到 darkmap 内嵌代理（默认 ${DARKMAP_PROXY_PORT} 端口）。请确认后端服务已启动且该端口未被占用，或在新窗口打开原站。`
@@ -192,8 +194,8 @@ onMounted(() => {
     statusBarHeight.value = 0
   }
   // #ifdef H5
-  // 本机离线模式：无后端反代，当前 WebView 顶层直接打开 darkmap.cn（系统返回键可回退到应用）
-  if (localStandalone) {
+  // WebView 壳 APK：不走 iframe / 8788 代理，当前 WebView 顶层直接打开 darkmap.cn（系统返回键可回退到应用）
+  if (shellDirect) {
     window.location.href = targetUrl
     return
   }

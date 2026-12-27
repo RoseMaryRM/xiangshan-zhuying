@@ -20,12 +20,13 @@ xiangshan-zhuying/
 │  │  ├─ utils/             request 请求封装 · config 运行配置 · platform 平台识别 · icons 图标库
 │  │  └─ manifest.json      App 打包配置（包名、权限、版本）
 │  └─ dist/build/           构建产物（h5 / app，可重新生成）
-├─ server/                  后端服务（Express 5 + better-sqlite3，ESM）
+├─ server/                  后端服务（Express 5 + SQLite / 云端 Turso libSQL，ESM）
 │  ├─ src/routes/           auth / users / weather / geo / map / plans / articles / upload / admin / darkmapProxy
 │  ├─ src/services/         astro 天文计算 · weather 天气聚合 · score 指数模型 · mapLayers 云图图层 · geo
-│  ├─ src/db.js             SQLite 表结构（自动建表）
-│  ├─ test/                 node:test 接口测试
-│  └─ data/ uploads/        运行期数据（git 忽略）
+│  ├─ src/db.js             统一异步数据库适配器（本地 better-sqlite3 / 云端 @libsql/client，接口 get/all/run/exec）
+│  ├─ src/seed.js           幂等种子脚本（云端容器启动时自动执行）
+│  ├─ test/                 node:test 接口测试（13 项）
+│  └─ data/ uploads/        运行期数据（git 忽略；新上传图片改为 dataURL 入库，不再落盘）
 ├─ desktop/                 Windows 桌面端（Electron 封装 H5 + 内置 Node 后端）
 │  ├─ electron/main.cjs     选端口 → 拉起内置后端 → 健康检查 → 开窗 → 退出清理
 │  ├─ electron/preload.cjs  仅注入只读的 window.desktop 标识
@@ -36,8 +37,9 @@ xiangshan-zhuying/
 │  ├─ src/.../MainActivity.java  虚拟源托管 assets、文件选择、定位、返回键、外链
 │  ├─ scripts/build-apk.mjs      aapt2 → javac → d8 → zipalign → apksigner
 │  └─ release/                   APK 产物（git 忽略）
-├─ docs/                    设计文档（实现思路与参考资料、环境与软件配置清单）
+├─ docs/                    设计文档（实现思路与参考资料、云端部署指南、环境与软件配置清单）
 ├─ release/                 最终交付物（EXE / APK / 源码压缩包 / 交付说明，git 忽略）
+├─ Dockerfile / .dockerignore / render.yaml   云端免费部署（Render 一键蓝图 + Turso 数据库）
 └─ README.md
 ```
 
@@ -67,7 +69,7 @@ npm run dev:h5      # http://localhost:5173 ，/api 与 /uploads 由 vite 代理
 | 管理员 | admin | admin123 |
 | 演示用户 | demo | demo123 |
 
-运行后端测试：
+运行后端测试（13 项）：
 
 ```bash
 cd server && npm test
@@ -91,7 +93,9 @@ cd server && npm test
 - **主题**：浅色 / 夜晚两套 CSS 变量，`html.dark` 切换；真源是本地存储 `zs_theme`，启动恢复 + 导航拦截器补套 + MutationObserver 自愈（H5），App 端向 webview 注入 class（见 `stores/theme.js`）。
 - **图标**：`utils/icons.js` 内联 24×24 线性 SVG，`components/AppIcon.vue` 渲染，跟随 `currentColor` 自动适配夜晚模式。
 - **请求**：`utils/request.js` 自动附带 Bearer token，401 清空登录态并广播 `auth:expired`；`utils/config.js` 的 `getApiBase()` 每次请求动态读取，App 改服务器地址后无需重装。
-- **光污染地图**：只保留外接 darkmap.cn。App 用原生 `web-view`；H5 / EXE 通过后端 8788 端口的透明反代去掉 `X-Frame-Options` 后 iframe 内嵌；APK 壳取「服务器地址的主机名 + 8788」。
+- **光污染地图**：只保留外接 darkmap.cn。原生 App 用 `<web-view>`；APK 壳（本机模式与远程模式均如此）直接在 WebView 顶层打开原站；H5 / EXE 通过后端 8788 端口的透明反代去掉 `X-Frame-Options` 后 iframe 内嵌（云端部署不提供 8788，H5 引导在新窗口打开原站）。
+- **图片上传**：头像 / 作品图 / 资讯封面统一由 `POST /api/upload` 接收，校验后转为 `data:image/...;base64,...`（dataURL）返回，由客户端写入 `users.avatar_url`、`plan_records.media_url`、`articles.cover_url` 随数据库持久化；不依赖本地磁盘或对象存储，本地 / EXE / 云端行为一致。`client/src/utils/config.js` 的 `resolveAssetUrl` 对 `data:` 开头原样返回。
+- **数据库适配**：`server/src/db.js` 提供 `get / all / run / exec` 异步接口；未设置 `TURSO_DATABASE_URL` 时用本地 `better-sqlite3` 文件，设置后改用 `@libsql/client` 连接 Turso 云 libSQL，路由代码同一套（见「五、云端部署」）。
 - **拍摄机位**：功能已下线（页面、菜单、统计、`/api/places` 均已移除），`places` 表仅作为拍摄计划的内部地点存储保留。
 
 ---
@@ -144,7 +148,7 @@ node scripts/build-apk.mjs        # 输出 android-shell/release/向山逐影-1.
 
 - 壳工程用 `shouldInterceptRequest` 把 `http://appassets.local/**` 映射到 `assets/public/**`（即 H5 产物），页面拥有稳定 http 源；assets 用 `jar --update -C BUILD_DIR assets` 追加（aapt2 `-A` 在 Windows 会写入反斜杠条目名，导致 AssetManager 找不到文件）；
 - 已补齐：文件选择（头像上传）、定位授权、返回键回退、混合内容放行；外链交系统浏览器，darkmap.cn 留在 WebView 内；按返回键在非首页时回到首页而非退出；
-- **安装即用，默认本机离线模式**：天气/月相/云图/账号均在手机本地完成（需手机可访问互联网），无需电脑与后端；「我的 → 服务器设置」留空即本机模式，填 `http://<电脑IP>:8787` 切回远程后端（此时电脑后端需 `HOST=0.0.0.0 npm start` 并放行防火墙 8787 / 8788 端口），清空保存即切回本机模式；
+- **安装即用，默认本机离线模式**：天气/月相/云图/账号均在手机本地完成（需手机可访问互联网），无需电脑与后端；「我的 → 服务器设置」留空即本机模式，填 `https://xxx.onrender.com`（云端部署，见第五节）或 `http://<电脑IP>:8787`（局域网后端需 `HOST=0.0.0.0 npm start` 并放行防火墙 8787 / 8788 端口）切回远程后端，清空保存即切回本机模式；
 - 签名使用脚本自动生成的调试 keystore（`android-shell/build/xiangshan.keystore`，口令 `xiangshan123`），正式发布请替换。
 
 **方式 B（uni-app 原生 App 资源）：HBuilderX 云打包**
@@ -157,25 +161,49 @@ cd client && npm run build:app    # 输出 client/dist/build/app
 
 ---
 
-## 五、后端配置（环境变量）
+## 五、云端部署（免费 PaaS：Render + Turso）
+
+不买服务器即可把后端部署到公网 HTTPS；同一套 Express 代码，手机 APK 在「我的 → 服务器设置」填上域名即切远程模式，不填仍可本机离线独立运行。完整步骤见 [`docs/云端部署指南.md`](docs/云端部署指南.md)。
+
+| 组件 | 免费方案 | 说明 |
+|---|---|---|
+| 应用托管 | **Render Web Service（Docker，Free，Singapore）** | 750 实例小时/月、512MB；空闲 15 分钟休眠，约 1 分钟唤醒；自带 `https://xxx.onrender.com` |
+| 数据库 | **Turso（libSQL 云 SQLite）** | 约 5~9 GB 免费存储；SQL 与本地 SQLite 兼容，设置 `TURSO_DATABASE_URL` 即自动切换 |
+| 图片存储 | **dataURL 存入数据库** | 不依赖对象存储；上传前前端压缩，服务端上限 5MB |
+
+部署要点：
+
+- 根目录 `Dockerfile` 多阶段构建：Node 22 构建 H5 → 运行后端 + 同源托管 H5 / 管理后台；启动命令 `node src/seed.js && node src/index.js`（seed 幂等）；
+- 根目录 `render.yaml` 是 Render Blueprint 蓝图：一键创建 Free 服务，只需在控制台填写 `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN` 两个密钥，`JWT_SECRET` 自动生成；
+- 云端只有一个对外端口：`DISABLE_DARKMAP_PROXY=1` 跳过 8788 反代（APK 壳改为 WebView 直连 darkmap.cn），`TILE_CACHE_DIR=/tmp/tiles` 让云图瓦片缓存放临时目录（写失败不影响接口）；
+- 本地 / 测试 / Windows EXE 不设置 `TURSO_DATABASE_URL`，继续用本地 SQLite 文件，打包方式不变；
+- 免费实例休眠后首次访问约 1 分钟唤醒，答辩前提前访问一次或改用 EXE / APK 本机模式演示。
+
+---
+
+## 六、后端配置（环境变量）
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `PORT` | `8787` | 主服务端口 |
-| `HOST` | `127.0.0.1` | 监听地址；手机访问需设为 `0.0.0.0` |
-| `DB_PATH` | `server/data/xiangshan-zhuying.db` | SQLite 文件路径 |
-| `UPLOAD_DIR` | `server/uploads` | 上传图片目录 |
+| `HOST` | `127.0.0.1` | 监听地址；手机访问或云端部署需设为 `0.0.0.0` |
+| `DB_PATH` | `server/data/xiangshan-zhuying.db` | 本地 SQLite 文件路径（未设置 `TURSO_DATABASE_URL` 时生效） |
+| `TURSO_DATABASE_URL` | 空 | 设置后改用 Turso 云 libSQL（如 `libsql://xxx.turso.io`），云端部署用 |
+| `TURSO_AUTH_TOKEN` | 空 | Turso 访问令牌（与上一项配套） |
+| `UPLOAD_DIR` | `server/uploads` | 历史上传图片目录（新上传已改为 dataURL 入库，仅兼容旧数据） |
 | `H5_DIST_DIR` | `client/dist/build/h5` | H5 产物目录（EXE 指向 resources/web） |
-| `JWT_SECRET` / `TOKEN_TTL` | 开发默认 / `7d` | JWT 密钥与有效期 |
+| `TILE_CACHE_DIR` | `server/public/tiles` | 云图瓦片磁盘缓存目录；云端用 `/tmp/tiles` |
+| `DISABLE_DARKMAP_PROXY` | 未设置 | 设为 `1` 时不启动 8788 darkmap 反代（云端部署） |
+| `JWT_SECRET` / `TOKEN_TTL` | 开发默认 / `7d` | JWT 密钥与有效期；云端务必用随机值 |
 | `DARKMAP_PROXY_PORT` | `8788` | darkmap 透明反代端口 |
 | `DARKMAP_PROXY_HOST` | `0.0.0.0` | 反代监听地址（局域网手机内嵌需要） |
 | `DISABLE_EXTERNAL` | 未设置 | 设为 `1` 时禁止访问外网（测试用） |
 
 ---
 
-## 六、常见问题
+## 七、常见问题
 
-- **首页一直转圈 / 报网络异常**：APK 本机模式先确认手机能上网（天气/云图需联网）；若配置了远程后端，确认后端已启动、地址正确、与电脑同一 Wi-Fi、防火墙放行 8787；想恢复独立运行把「我的 → 服务器设置」清空保存。
-- **光污染地图提示代理不可用**：APK 本机模式直接在 WebView 内打开 darkmap.cn，无需代理；H5 / EXE 模式确认后端已启动且 8788 端口未被占用；远程模式下手机端还需放行防火墙 8788。
-- **EXE 启动失败**：查看 `%APPDATA%/向山逐影/logs/server.log`；若 8787 被占用不影响 EXE（EXE 会自动选空闲端口）。
-- **夜晚模式偶尔回到浅色**：主题以 `localStorage.zs_theme` 为唯一真源，已在启动、导航完成、页面显示三个时机补套，必要时清缓存重试。
+- **首页一直转圈 / 报网络异常**：APK 本机模式先确认手机能上网（天气/云图需联网）；若配置了远程后端，确认后端已启动、地址正确、与电脑同一 Wi-Fi、防火墙放行 8787；云端部署先访问 `https://域名/api/health` 确认已唤醒；想恢复独立运行把「我的 → 服务器设置」清空保存。
+- **光污染地图提示代理不可用**：APK 直接在 WebView 内打开 darkmap.cn，无需代理；H5 / EXE 模式确认后端已启动且 8788 端口未被占用；远程模式下手机端还需放行防火墙 8788。
+- **云端首次访问慢 / 报 502**：Render 免费实例休眠后约需 1 分钟唤醒，刷新重试即可；确认 `TURSO_DATABASE_URL` 与 `TURSO_AUTH_TOKEN` 已填、Render 日志出现 `种子数据写入完成`。
+- **图片上传失败**：前端上传前会压缩，服务端限制 5MB；云端部署确认 JSON 请求体未被代理层截断（默认上限 10MB）。

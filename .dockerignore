@@ -1,0 +1,16 @@
+# 构建镜像时排除的本地内容（减小上下文、避免把本机数据/依赖打进镜像）
+.git
+.workbuddy
+.vscode
+release
+desktop
+android-shell
+docs
+**/node_modules
+client/dist
+server/data
+server/uploads
+server/public/tiles
+server/test
+*.log
+README.md

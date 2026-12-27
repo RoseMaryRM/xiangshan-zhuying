@@ -55,31 +55,31 @@ function readToken(req) {
   return match ? match[1] : null;
 }
 
-function resolveUser(req, token) {
+async function resolveUser(req, token) {
   try {
     const payload = jwt.verify(token, config.jwtSecret);
     const db = req.app.locals.db;
-    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
+    const user = await db.get('SELECT * FROM users WHERE id = ?', payload.sub);
     return user || null;
   } catch {
     return null;
   }
 }
 
-/** 必须登录：把用户行挂到 req.user */
-export function authRequired(req, res, next) {
+/** 必须登录：把用户行挂到 req.user（Express 5 会自动捕获 async 中间件里抛出的异常） */
+export async function authRequired(req, res, next) {
   const token = readToken(req);
   if (!token) return res.status(401).json({ error: '请先登录', code: 'UNAUTHORIZED' });
-  const user = resolveUser(req, token);
+  const user = await resolveUser(req, token);
   if (!user) return res.status(401).json({ error: '登录已过期，请重新登录', code: 'TOKEN_INVALID' });
   req.user = user;
   return next();
 }
 
 /** 可选登录：有 token 则识别用户，没有也放行 */
-export function optionalAuth(req, _res, next) {
+export async function optionalAuth(req, _res, next) {
   const token = readToken(req);
-  req.user = token ? resolveUser(req, token) : null;
+  req.user = token ? await resolveUser(req, token) : null;
   return next();
 }
 

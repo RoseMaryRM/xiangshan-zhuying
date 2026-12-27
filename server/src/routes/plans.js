@@ -4,10 +4,10 @@
  *  - 计划状态机：draft 草稿 → planned 待拍摄 → completed 已完成 / canceled 已取消，非法流转返回 400；
  *  - 新建计划必须关联一个地点：可传 place_id，也可传 place 对象（按「名称 + 近似坐标」复用或自动新建）；
  *  - 添加拍摄记录后自动把所属计划置为 completed，形成「计划 → 拍摄 → 记录」业务闭环；
- *  - 所有查询都带 user_id 条件，保证跨用户数据隔离。
+ *  - 所有查询都带 user_id 条件，保证跨用户数据隔离；
+ *  - 数据库统一走异步适配器（await db.get/all/run），本地 SQLite 与云端 Turso 共用同一套代码。
  */
 import express from 'express';
-import crypto from 'node:crypto';
 import { authRequired } from '../auth.js';
 import {
   ApiError,
@@ -25,6 +25,9 @@ import { getWeather } from '../services/weather.js';
 
 const router = express.Router();
 router.use(authRequired);
+
+// 作品图以 dataURL 存入 plan_records.media_url（与头像一致，上限放开到 8MB 字符）
+const MAX_IMAGE_DATA_URL_LENGTH = 8 * 1024 * 1024;
 
 const PLAN_SELECT = `
   SELECT sp.*, p.name AS place_name, p.latitude AS place_lat, p.longitude AS place_lon,
@@ -59,8 +62,8 @@ function serializePlan(row) {
   };
 }
 
-function getOwnedPlan(db, userId, id) {
-  const row = db.prepare(`${PLAN_SELECT} WHERE sp.id = ? AND sp.user_id = ?`).get(id, userId);
+async function getOwnedPlan(db, userId, id) {
+  const row = await db.get(`${PLAN_SELECT} WHERE sp.id = ? AND sp.user_id = ?`, id, userId);
   if (!row) throw new ApiError('拍摄计划不存在或无权访问', 404, 'NOT_FOUND');
   return row;
 }
@@ -88,10 +91,10 @@ function assertTimeRange(start, end) {
  * 解析地点：优先 place_id；否则由 place 对象按“坐标 + 名称”复用或新建机位。
  * 这样 shoot_plans 只需保存 place_id，避免在计划表里冗余坐标（满足 3NF）。
  */
-function resolvePlaceId(db, userId, body) {
+async function resolvePlaceId(db, userId, body) {
   if (body.place_id !== undefined && body.place_id !== null && body.place_id !== '') {
     const placeId = requireInt(body.place_id, '机位 ID');
-    const row = db.prepare('SELECT id FROM places WHERE id = ? AND user_id = ?').get(placeId, userId);
+    const row = await db.get('SELECT id FROM places WHERE id = ? AND user_id = ?', placeId, userId);
     if (!row) throw new ApiError('所选机位不存在', 404, 'PLACE_NOT_FOUND');
     return placeId;
   }
@@ -104,18 +107,28 @@ function resolvePlaceId(db, userId, body) {
   const address = optionalString(p.address, '地址', { max: 120 });
   const scene = requireEnum(p.scene, '题材', SCENES, { def: 'general' });
 
-  const existing = db
-    .prepare('SELECT id FROM places WHERE user_id = ? AND name = ? AND ABS(latitude - ?) < 0.001 AND ABS(longitude - ?) < 0.001')
-    .get(userId, name, latitude, longitude);
+  const existing = await db.get(
+    'SELECT id FROM places WHERE user_id = ? AND name = ? AND ABS(latitude - ?) < 0.001 AND ABS(longitude - ?) < 0.001',
+    userId,
+    name,
+    latitude,
+    longitude
+  );
   if (existing) return existing.id;
 
-  const hasAny = db.prepare('SELECT COUNT(*) AS n FROM places WHERE user_id = ?').get(userId).n > 0;
-  const info = db
-    .prepare(
-      `INSERT INTO places (user_id, name, latitude, longitude, city, address, scene, notes, is_default)
-       VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)`
-    )
-    .run(userId, name, latitude, longitude, city, address, scene, hasAny ? 0 : 1);
+  const hasAny = (await db.get('SELECT COUNT(*) AS n FROM places WHERE user_id = ?', userId)).n > 0;
+  const info = await db.run(
+    `INSERT INTO places (user_id, name, latitude, longitude, city, address, scene, notes, is_default)
+     VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)`,
+    userId,
+    name,
+    latitude,
+    longitude,
+    city,
+    address,
+    scene,
+    hasAny ? 0 : 1
+  );
   return Number(info.lastInsertRowid);
 }
 
@@ -135,7 +148,7 @@ function assertTransition(from, to) {
 // ------------------------------------------------------------------ 计划 CRUD
 
 /** GET /api/plans?status=&scene=&from=&to=&q=&limit=&offset=  我的拍摄计划列表 */
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   const db = req.app.locals.db;
   const { limit, offset } = parsePaging(req.query, { defaultLimit: 50, maxLimit: 100 });
   const where = ['sp.user_id = ?'];
@@ -162,44 +175,52 @@ router.get('/', (req, res) => {
     params.push(like, like);
   }
   const whereSql = where.join(' AND ');
-  const total = db
-    .prepare(`SELECT COUNT(*) AS n FROM shoot_plans sp JOIN places p ON p.id = sp.place_id WHERE ${whereSql}`)
-    .get(...params).n;
-  const items = db
-    .prepare(
+  const total = (
+    await db.get(`SELECT COUNT(*) AS n FROM shoot_plans sp JOIN places p ON p.id = sp.place_id WHERE ${whereSql}`, ...params)
+  ).n;
+  const items = (
+    await db.all(
       `${PLAN_SELECT} WHERE ${whereSql}
        ORDER BY CASE WHEN sp.status IN ('completed', 'canceled') THEN 1 ELSE 0 END,
                 CASE WHEN sp.plan_date >= date('now', 'localtime') THEN 0 ELSE 1 END,
-                sp.plan_date ASC, sp.start_time ASC, sp.id DESC LIMIT ? OFFSET ?`
+                sp.plan_date ASC, sp.start_time ASC, sp.id DESC LIMIT ? OFFSET ?`,
+      ...params,
+      limit,
+      offset
     )
-    .all(...params, limit, offset)
-    .map(serializePlan);
+  ).map(serializePlan);
 
   const counts = { draft: 0, planned: 0, completed: 0, canceled: 0 };
-  db.prepare('SELECT status, COUNT(*) AS n FROM shoot_plans WHERE user_id = ? GROUP BY status')
-    .all(req.user.id)
-    .forEach((r) => {
-      counts[r.status] = r.n;
-    });
+  const countRows = await db.all('SELECT status, COUNT(*) AS n FROM shoot_plans WHERE user_id = ? GROUP BY status', req.user.id);
+  countRows.forEach((r) => {
+    counts[r.status] = r.n;
+  });
   res.json({ items, total, limit, offset, counts });
 });
 
 /** POST /api/plans  新建拍摄计划 */
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   const db = req.app.locals.db;
   const body = req.body || {};
   const f = parsePlanFields(body);
   assertTimeRange(f.start_time, f.end_time);
-  const placeId = resolvePlaceId(db, req.user.id, body);
+  const placeId = await resolvePlaceId(db, req.user.id, body);
   const status = 'status' in f && f.status ? f.status : 'planned';
 
-  const info = db
-    .prepare(
-      `INSERT INTO shoot_plans (user_id, place_id, title, scene, plan_date, start_time, end_time, status, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(req.user.id, placeId, f.title, f.scene, f.plan_date, f.start_time, f.end_time, status, f.notes || '');
-  const row = getOwnedPlan(db, req.user.id, Number(info.lastInsertRowid));
+  const info = await db.run(
+    `INSERT INTO shoot_plans (user_id, place_id, title, scene, plan_date, start_time, end_time, status, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    req.user.id,
+    placeId,
+    f.title,
+    f.scene,
+    f.plan_date,
+    f.start_time,
+    f.end_time,
+    status,
+    f.notes || ''
+  );
+  const row = await getOwnedPlan(db, req.user.id, Number(info.lastInsertRowid));
   res.status(201).json({ plan: serializePlan(row) });
 });
 
@@ -209,10 +230,8 @@ router.post('/', (req, res) => {
  */
 router.get('/:id', async (req, res) => {
   const db = req.app.locals.db;
-  const row = getOwnedPlan(db, req.user.id, requireInt(req.params.id, 'id'));
-  const records = db
-    .prepare('SELECT * FROM plan_records WHERE plan_id = ? ORDER BY shot_at DESC, id DESC')
-    .all(row.id);
+  const row = await getOwnedPlan(db, req.user.id, requireInt(req.params.id, 'id'));
+  const records = await db.all('SELECT * FROM plan_records WHERE plan_id = ? ORDER BY shot_at DESC, id DESC', row.id);
   const plan = serializePlan(row);
   const out = { plan, records };
   if (req.query.with_weather === '1' || req.query.with_weather === 'true') {
@@ -222,10 +241,10 @@ router.get('/:id', async (req, res) => {
 });
 
 /** PUT /api/plans/:id  编辑拍摄计划（整体或部分更新） */
-router.put('/:id', (req, res) => {
+router.put('/:id', async (req, res) => {
   const db = req.app.locals.db;
   const id = requireInt(req.params.id, 'id');
-  const current = getOwnedPlan(db, req.user.id, id);
+  const current = await getOwnedPlan(db, req.user.id, id);
   const body = req.body || {};
   const f = parsePlanFields(body, { partial: true });
 
@@ -235,7 +254,7 @@ router.put('/:id', (req, res) => {
 
   let placeId = current.place_id;
   if (body.place_id !== undefined || body.place !== undefined) {
-    placeId = resolvePlaceId(db, req.user.id, body);
+    placeId = await resolvePlaceId(db, req.user.id, body);
   }
   let status = current.status;
   if (f.status !== undefined && f.status !== current.status) {
@@ -243,10 +262,9 @@ router.put('/:id', (req, res) => {
     status = f.status;
   }
 
-  db.prepare(
+  await db.run(
     `UPDATE shoot_plans SET place_id = ?, title = ?, scene = ?, plan_date = ?, start_time = ?, end_time = ?, status = ?, notes = ?,
-       updated_at = datetime('now', 'localtime') WHERE id = ? AND user_id = ?`
-  ).run(
+       updated_at = datetime('now', 'localtime') WHERE id = ? AND user_id = ?`,
     placeId,
     f.title ?? current.title,
     f.scene ?? current.scene,
@@ -258,32 +276,33 @@ router.put('/:id', (req, res) => {
     id,
     req.user.id
   );
-  const row = getOwnedPlan(db, req.user.id, id);
+  const row = await getOwnedPlan(db, req.user.id, id);
   res.json({ plan: serializePlan(row) });
 });
 
 /** PATCH /api/plans/:id/status  状态流转（draft → planned → completed / canceled 等） */
-router.patch('/:id/status', (req, res) => {
+router.patch('/:id/status', async (req, res) => {
   const db = req.app.locals.db;
   const id = requireInt(req.params.id, 'id');
-  const current = getOwnedPlan(db, req.user.id, id);
+  const current = await getOwnedPlan(db, req.user.id, id);
   const status = requireEnum((req.body || {}).status, '状态', PLAN_STATUSES);
   assertTransition(current.status, status);
-  db.prepare("UPDATE shoot_plans SET status = ?, updated_at = datetime('now', 'localtime') WHERE id = ? AND user_id = ?").run(
+  await db.run(
+    "UPDATE shoot_plans SET status = ?, updated_at = datetime('now', 'localtime') WHERE id = ? AND user_id = ?",
     status,
     id,
     req.user.id
   );
-  const row = getOwnedPlan(db, req.user.id, id);
+  const row = await getOwnedPlan(db, req.user.id, id);
   res.json({ plan: serializePlan(row) });
 });
 
 /** DELETE /api/plans/:id  删除计划（级联删除拍摄记录） */
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
   const db = req.app.locals.db;
   const id = requireInt(req.params.id, 'id');
-  getOwnedPlan(db, req.user.id, id);
-  db.prepare('DELETE FROM shoot_plans WHERE id = ? AND user_id = ?').run(id, req.user.id);
+  await getOwnedPlan(db, req.user.id, id);
+  await db.run('DELETE FROM shoot_plans WHERE id = ? AND user_id = ?', id, req.user.id);
   res.json({ ok: true });
 });
 
@@ -292,13 +311,13 @@ router.delete('/:id', (req, res) => {
 const SHOT_AT_RE = /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?$/;
 
 /** POST /api/plans/:id/records  为计划添加拍摄记录 / 作品（首次添加时自动把计划流转为“已完成”） */
-router.post('/:id/records', (req, res) => {
+router.post('/:id/records', async (req, res) => {
   const db = req.app.locals.db;
   const id = requireInt(req.params.id, 'id');
-  const plan = getOwnedPlan(db, req.user.id, id);
+  const plan = await getOwnedPlan(db, req.user.id, id);
   const body = req.body || {};
   const content = optionalString(body.content, '拍摄笔记', { max: 1000 });
-  const mediaUrl = optionalString(body.media_url, '作品图片地址', { max: 300 });
+  const mediaUrl = optionalString(body.media_url, '作品图片地址', { max: MAX_IMAGE_DATA_URL_LENGTH });
   if (!content && !mediaUrl) throw new ApiError('请至少填写拍摄笔记或上传一张作品图');
   let rating = 0;
   if (body.rating !== undefined && body.rating !== null) {
@@ -309,31 +328,35 @@ router.post('/:id/records', (req, res) => {
     if (typeof body.shot_at !== 'string' || !SHOT_AT_RE.test(body.shot_at)) throw new ApiError('拍摄时间格式应为 YYYY-MM-DD HH:mm');
     shotAt = body.shot_at.replace('T', ' ').slice(0, 19);
   }
-  const info = db
-    .prepare(
-      `INSERT INTO plan_records (plan_id, user_id, content, media_url, rating, shot_at)
-       VALUES (?, ?, ?, ?, ?, COALESCE(?, datetime('now', 'localtime')))`
-    )
-    .run(id, req.user.id, content, mediaUrl, rating, shotAt);
+  const info = await db.run(
+    `INSERT INTO plan_records (plan_id, user_id, content, media_url, rating, shot_at)
+     VALUES (?, ?, ?, ?, ?, COALESCE(?, datetime('now', 'localtime')))`,
+    id,
+    req.user.id,
+    content,
+    mediaUrl,
+    rating,
+    shotAt
+  );
 
   let planStatus = plan.status;
   if (plan.status === 'draft' || plan.status === 'planned') {
-    db.prepare("UPDATE shoot_plans SET status = 'completed', updated_at = datetime('now', 'localtime') WHERE id = ?").run(id);
+    await db.run("UPDATE shoot_plans SET status = 'completed', updated_at = datetime('now', 'localtime') WHERE id = ?", id);
     planStatus = 'completed';
   }
-  const record = db.prepare('SELECT * FROM plan_records WHERE id = ?').get(info.lastInsertRowid);
+  const record = await db.get('SELECT * FROM plan_records WHERE id = ?', info.lastInsertRowid);
   res.status(201).json({ record, plan_status: planStatus });
 });
 
 /** DELETE /api/plans/:id/records/:rid  删除拍摄记录 */
-router.delete('/:id/records/:rid', (req, res) => {
+router.delete('/:id/records/:rid', async (req, res) => {
   const db = req.app.locals.db;
   const id = requireInt(req.params.id, 'id');
   const rid = requireInt(req.params.rid, '记录 ID');
-  getOwnedPlan(db, req.user.id, id);
-  const rec = db.prepare('SELECT id FROM plan_records WHERE id = ? AND plan_id = ? AND user_id = ?').get(rid, id, req.user.id);
+  await getOwnedPlan(db, req.user.id, id);
+  const rec = await db.get('SELECT id FROM plan_records WHERE id = ? AND plan_id = ? AND user_id = ?', rid, id, req.user.id);
   if (!rec) throw new ApiError('拍摄记录不存在', 404, 'NOT_FOUND');
-  db.prepare('DELETE FROM plan_records WHERE id = ?').run(rid);
+  await db.run('DELETE FROM plan_records WHERE id = ?', rid);
   res.json({ ok: true });
 });
 

@@ -36,12 +36,16 @@ if (!config.disableExternal) {
   });
 }
 
-// 启动 darkmap.cn 透明反代（PC / H5 端内嵌暗夜地图用）；端口被占用不影响主服务
-startDarkmapProxyServer().then((proxyServer) => {
-  if (proxyServer) {
-    console.log(`  darkmap 内嵌代理  http://127.0.0.1:${config.darkmapProxyPort}/`);
-  }
-});
+// 启动 darkmap.cn 透明反代（PC / H5 端内嵌暗夜地图用）；端口被占用不影响主服务。
+// 云端部署只有一个对外端口（DISABLE_DARKMAP_PROXY=1），跳过反代：
+// WebView 壳 APK 改为直接打开 darkmap.cn，H5 端引导在新窗口打开原站。
+if (!config.disableDarkmapProxy) {
+  startDarkmapProxyServer().then((proxyServer) => {
+    if (proxyServer) {
+      console.log(`  darkmap 内嵌代理  http://127.0.0.1:${config.darkmapProxyPort}/`);
+    }
+  });
+}
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

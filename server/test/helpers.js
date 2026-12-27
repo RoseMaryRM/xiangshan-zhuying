@@ -11,6 +11,7 @@ import { createDb } from '../src/db.js';
 /** 启动一个临时服务，返回 { url, db, close } */
 export async function startServer() {
   const db = createDb(':memory:');
+  await db.ready;
   const app = createApp({ db });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -63,7 +64,7 @@ export async function setup() {
   const user = await register(s.url, 'alice', 'alice123', '爱丽丝');
 
   // 提升 admin_test 为 admin 角色（直接改库，避免再走一套管理接口）
-  s.db.prepare("UPDATE users SET role = 'admin' WHERE username = 'admin_test'").run();
+  await s.db.run("UPDATE users SET role = 'admin' WHERE username = 'admin_test'");
   const adminLogin = await login(s.url, 'admin_test', 'admin123');
 
   return {

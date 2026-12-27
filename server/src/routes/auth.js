@@ -13,7 +13,7 @@ const router = express.Router();
  * POST /api/auth/register  注册
  * body: { username, password, nickname? }
  */
-router.post('/register', (req, res) => {
+router.post('/register', async (req, res) => {
   const db = req.app.locals.db;
   const body = req.body || {};
   const username = requireString(body.username, '用户名', { min: 3, max: 20 });
@@ -21,13 +21,18 @@ router.post('/register', (req, res) => {
   const password = requireString(body.password, '密码', { min: 6, max: 64 });
   const nickname = body.nickname ? requireString(body.nickname, '昵称', { max: 20 }) : username;
 
-  const exists = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+  const exists = await db.get('SELECT id FROM users WHERE username = ?', username);
   if (exists) throw new ApiError('用户名已被注册', 409, 'USERNAME_TAKEN');
 
-  const info = db
-    .prepare('INSERT INTO users (username, password_hash, nickname, avatar_url, role) VALUES (?, ?, ?, ?, ?)')
-    .run(username, hashPassword(password), nickname, '', 'user');
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+  const info = await db.run(
+    'INSERT INTO users (username, password_hash, nickname, avatar_url, role) VALUES (?, ?, ?, ?, ?)',
+    username,
+    hashPassword(password),
+    nickname,
+    '',
+    'user'
+  );
+  const user = await db.get('SELECT * FROM users WHERE id = ?', info.lastInsertRowid);
   res.status(201).json({ token: signToken(user), user: publicUser(user) });
 });
 
@@ -35,13 +40,13 @@ router.post('/register', (req, res) => {
  * POST /api/auth/login  登录
  * body: { username, password }
  */
-router.post('/login', (req, res) => {
+router.post('/login', async (req, res) => {
   const db = req.app.locals.db;
   const body = req.body || {};
   const username = requireString(body.username, '用户名', { max: 40 });
   const password = requireString(body.password, '密码', { max: 64 });
 
-  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  const user = await db.get('SELECT * FROM users WHERE username = ?', username);
   if (!user || !verifyPassword(password, user.password_hash)) {
     throw new ApiError('用户名或密码错误', 401, 'LOGIN_FAILED');
   }

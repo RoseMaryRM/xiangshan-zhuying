@@ -29,11 +29,29 @@ router.get('/layers', async (_req, res) => {
 // ---------------------------------------------------------------- 瓦片代理缓存
 
 /**
- * 本地瓦片缓存目录：瓦片从 NASA GIBS 拉到本地磁盘，二次加载秒开，
- * 同时规避前端直连外网的高延迟。
+ * 瓦片缓存目录：瓦片从 NASA GIBS 拉到磁盘，二次加载秒开，同时规避前端直连外网的高延迟。
+ * 默认在 server/public/tiles；云端部署用 TILE_CACHE_DIR 指向 /tmp/tiles 等可写临时目录，
+ * 缓存写失败不影响接口返回（只是少一层缓存）。
  */
-const TILE_CACHE_DIR = path.join(config.publicDir, 'tiles');
-fs.mkdirSync(TILE_CACHE_DIR, { recursive: true });
+const TILE_CACHE_DIR = config.tileCacheDir;
+try {
+  fs.mkdirSync(TILE_CACHE_DIR, { recursive: true });
+} catch {
+  /* 只读/不可写目录：跳过缓存目录创建，后续写缓存会静默失败 */
+}
+
+/** 写缓存文件（先写临时文件再原子重命名）；任何异常都吞掉，不影响主响应 */
+function writeCacheFile(cachePath, buf) {
+  try {
+    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+    const tmp = `${cachePath}.${createHash('md5').update(`${Date.now()}-${Math.random()}`).digest('hex').slice(0, 8)}.tmp`;
+    fs.writeFileSync(tmp, buf);
+    fs.renameSync(tmp, cachePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** 校验瓦片参数，防止目录穿越 / 非法请求 */
 function sanitizeTileParams(query) {
@@ -106,11 +124,8 @@ router.get('/tile', async (req, res) => {
     }
     const buf = Buffer.from(await upstream.arrayBuffer());
 
-    // 落盘缓存（先写临时文件再原子重命名，避免半写）
-    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-    const tmp = `${cachePath}.${createHash('md5').update(`${Date.now()}-${Math.random()}`).digest('hex').slice(0, 8)}.tmp`;
-    fs.writeFileSync(tmp, buf);
-    fs.renameSync(tmp, cachePath);
+    // 落盘缓存（先写临时文件再原子重命名，避免半写；写失败不影响返回）
+    writeCacheFile(cachePath, buf);
 
     res.set('Content-Type', meta.ext === 'jpeg' ? 'image/jpeg' : 'image/png');
     res.set('Cache-Control', 'public, max-age=86400');
@@ -156,10 +171,7 @@ router.get('/global', async (req, res) => {
     }
     const buf = Buffer.from(await upstream.arrayBuffer());
 
-    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-    const tmp = `${cachePath}.${createHash('md5').update(`${Date.now()}-${Math.random()}`).digest('hex').slice(0, 8)}.tmp`;
-    fs.writeFileSync(tmp, buf);
-    fs.renameSync(tmp, cachePath);
+    writeCacheFile(cachePath, buf);
 
     res.set('Content-Type', 'image/png');
     res.set('Cache-Control', 'public, max-age=1800');
@@ -220,10 +232,7 @@ router.get('/warm', async (req, res) => {
         const upstream = await fetch(job.url, { signal: AbortSignal.timeout(12000) });
         if (upstream.ok) {
           const buf = Buffer.from(await upstream.arrayBuffer());
-          fs.mkdirSync(path.dirname(job.cachePath), { recursive: true });
-          const tmp = `${job.cachePath}.${createHash('md5').update(`${Date.now()}-${Math.random()}`).digest('hex').slice(0, 8)}.tmp`;
-          fs.writeFileSync(tmp, buf);
-          fs.renameSync(tmp, job.cachePath);
+          writeCacheFile(job.cachePath, buf);
           results.cached++;
         } else {
           results.failed++;
@@ -277,10 +286,7 @@ router.get('/nsmc', async (req, res) => {
     }
     const buf = Buffer.from(await upstream.arrayBuffer());
 
-    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-    const tmp = `${cachePath}.${createHash('md5').update(`${Date.now()}-${Math.random()}`).digest('hex').slice(0, 8)}.tmp`;
-    fs.writeFileSync(tmp, buf);
-    fs.renameSync(tmp, cachePath);
+    writeCacheFile(cachePath, buf);
 
     res.set('Content-Type', 'image/jpeg');
     res.set('Cache-Control', 'public, max-age=1800');

@@ -9,8 +9,16 @@ export const config = {
   port: Number(process.env.PORT || 8787),
   host: process.env.HOST || '127.0.0.1',
   dbPath: process.env.DB_PATH || path.join(ROOT_DIR, 'data', 'xiangshan-zhuying.db'),
+  // 云端部署：设置 TURSO_DATABASE_URL（如 libsql://xxx.turso.io）即改用 Turso 云 libSQL，忽略 dbPath；
+  // 不设置则保持本地 SQLite 文件（开发 / 测试 / Windows EXE）
+  databaseUrl: process.env.TURSO_DATABASE_URL || '',
+  databaseAuthToken: process.env.TURSO_AUTH_TOKEN || '',
   uploadDir: process.env.UPLOAD_DIR || path.join(ROOT_DIR, 'uploads'),
   publicDir: path.join(ROOT_DIR, 'public'),
+  // 云图瓦片磁盘缓存目录：云端（Render 等）指向 /tmp 等可写临时目录即可；写缓存失败不影响接口返回
+  tileCacheDir: process.env.TILE_CACHE_DIR || path.join(ROOT_DIR, 'public', 'tiles'),
+  // 云端部署只有一个对外端口，设为 1 跳过独立的 darkmap 8788 反代（壳端改为 WebView 直连 darkmap.cn）
+  disableDarkmapProxy: process.env.DISABLE_DARKMAP_PROXY === '1',
   // H5 构建产物目录：开发时指向 client/dist/build/h5；桌面 EXE 里由主进程用 H5_DIST_DIR 指向 resources/web
   h5DistDir: process.env.H5_DIST_DIR || path.resolve(ROOT_DIR, '..', 'client', 'dist', 'build', 'h5'),
   jwtSecret: process.env.JWT_SECRET || 'xiangshan-zhuying-dev-secret-change-me',

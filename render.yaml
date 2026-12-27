@@ -1,0 +1,27 @@
+# Render Blueprint —— 向山逐影云端后端（免费计划）
+# 用法：把仓库推到 GitHub → Render 控制台 New → Blueprint → 选择本仓库即可按此文件创建服务。
+# 需要手动填写的两个密钥（sync: false）：TURSO_DATABASE_URL、TURSO_AUTH_TOKEN（来自 Turso 控制台）。
+services:
+  - type: web
+    name: xiangshan-zhuying
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_ENV
+        value: production
+      - key: DISABLE_DARKMAP_PROXY
+        value: "1"
+      - key: TILE_CACHE_DIR
+        value: /tmp/tiles

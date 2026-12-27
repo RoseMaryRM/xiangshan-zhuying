@@ -11,7 +11,7 @@ import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import { createDb } from './db.js';
+import { createDatabase } from './db.js';
 import { ApiError } from './utils/validate.js';
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
@@ -52,17 +52,28 @@ const LANDING_HTML = `<!doctype html>
 
 /**
  * 创建 Express 应用（不监听端口，便于测试）
- * @param {{ db?: import('better-sqlite3').Database, dbPath?: string }} options
+ * @param {{ db?: object, dbPath?: string }} options
  */
 export function createApp(options = {}) {
-  const db = options.db || createDb(options.dbPath || config.dbPath);
+  const db = options.db || createDatabase();
   const app = express();
   app.locals.db = db;
   app.disable('x-powered-by');
 
   app.use(cors());
-  app.use(express.json({ limit: '1mb' }));
-  fs.mkdirSync(config.uploadDir, { recursive: true });
+  // 图片以 dataURL 形式存入数据库（头像 / 作品图 / 资讯封面），JSON 请求体上限放宽到 10MB
+  app.use(express.json({ limit: '10mb' }));
+  // 等待数据库初始化完成（云 libSQL 首次连接会建表；本地 sqlite 立即就绪）
+  app.use(async (_req, _res, next) => {
+    await db.ready;
+    next();
+  });
+  // 兼容旧数据：历史上传图片仍从 uploads 目录提供访问（新上传已改为 dataURL 入库，不再落盘）
+  try {
+    fs.mkdirSync(config.uploadDir, { recursive: true });
+  } catch {
+    /* 只读文件系统（云端）下跳过即可 */
+  }
 
   // ---------- API 路由
   app.get('/api/health', (_req, res) => {
