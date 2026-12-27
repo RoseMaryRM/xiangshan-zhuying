@@ -39,7 +39,7 @@ xiangshan-zhuying/
 │  └─ release/                   APK 产物（git 忽略）
 ├─ docs/                    设计文档（实现思路与参考资料、云端部署指南、环境与软件配置清单）
 ├─ release/                 最终交付物（EXE / APK / 源码压缩包 / 交付说明，git 忽略）
-├─ Dockerfile / .dockerignore / render.yaml   云端免费部署（Render 一键蓝图 + Turso 数据库）
+├─ Dockerfile / .dockerignore / render.yaml   云端免费部署（Koyeb / Render + Turso 数据库）
 └─ README.md
 ```
 
@@ -148,7 +148,7 @@ node scripts/build-apk.mjs        # 输出 android-shell/release/向山逐影-1.
 
 - 壳工程用 `shouldInterceptRequest` 把 `http://appassets.local/**` 映射到 `assets/public/**`（即 H5 产物），页面拥有稳定 http 源；assets 用 `jar --update -C BUILD_DIR assets` 追加（aapt2 `-A` 在 Windows 会写入反斜杠条目名，导致 AssetManager 找不到文件）；
 - 已补齐：文件选择（头像上传）、定位授权、返回键回退、混合内容放行；外链交系统浏览器，darkmap.cn 留在 WebView 内；按返回键在非首页时回到首页而非退出；
-- **安装即用，默认本机离线模式**：天气/月相/云图/账号均在手机本地完成（需手机可访问互联网），无需电脑与后端；「我的 → 服务器设置」留空即本机模式，填 `https://xxx.onrender.com`（云端部署，见第五节）或 `http://<电脑IP>:8787`（局域网后端需 `HOST=0.0.0.0 npm start` 并放行防火墙 8787 / 8788 端口）切回远程后端，清空保存即切回本机模式；
+- **安装即用，默认本机离线模式**：天气/月相/云图/账号均在手机本地完成（需手机可访问互联网），无需电脑与后端；「我的 → 服务器设置」留空即本机模式，填 `https://xxx.koyeb.app`（Koyeb 云端部署）或 `https://xxx.onrender.com`（Render 云端部署，见第五节）或 `http://<电脑IP>:8787`（局域网后端需 `HOST=0.0.0.0 npm start` 并放行防火墙 8787 / 8788 端口）切回远程后端，清空保存即切回本机模式；
 - 签名使用脚本自动生成的调试 keystore（`android-shell/build/xiangshan.keystore`，口令 `xiangshan123`），正式发布请替换。
 
 **方式 B（uni-app 原生 App 资源）：HBuilderX 云打包**
@@ -161,23 +161,25 @@ cd client && npm run build:app    # 输出 client/dist/build/app
 
 ---
 
-## 五、云端部署（免费 PaaS：Render + Turso）
+## 五、云端部署（免费 PaaS：Koyeb / Render + Turso）
 
 不买服务器即可把后端部署到公网 HTTPS；同一套 Express 代码，手机 APK 在「我的 → 服务器设置」填上域名即切远程模式，不填仍可本机离线独立运行。完整步骤见 [`docs/云端部署指南.md`](docs/云端部署指南.md)。
 
 | 组件 | 免费方案 | 说明 |
 |---|---|---|
-| 应用托管 | **Render Web Service（Docker，Free，Singapore）** | 750 实例小时/月、512MB；空闲 15 分钟休眠，约 1 分钟唤醒；自带 `https://xxx.onrender.com` |
+| 应用托管（推荐） | **Koyeb Web Service（Docker，Hobby 免费档）** | 1 个 Web 服务、512MB / 0.1 vCPU；GitHub 登录通常无需绑卡；空闲约 1 小时缩容到零，自带 `https://xxx.koyeb.app` |
+| 应用托管（备选） | **Render Web Service（Docker，Free，Singapore）** | 750 实例小时/月、512MB；空闲 15 分钟休眠，约 1 分钟唤醒；`https://xxx.onrender.com`；部分账号需 Visa / Mastercard 绑卡验证（$1 预授权） |
 | 数据库 | **Turso（libSQL 云 SQLite）** | 约 5~9 GB 免费存储；SQL 与本地 SQLite 兼容，设置 `TURSO_DATABASE_URL` 即自动切换 |
 | 图片存储 | **dataURL 存入数据库** | 不依赖对象存储；上传前前端压缩，服务端上限 5MB |
 
 部署要点：
 
-- 根目录 `Dockerfile` 多阶段构建：Node 22 构建 H5 → 运行后端 + 同源托管 H5 / 管理后台；启动命令 `node src/seed.js && node src/index.js`（seed 幂等）；
-- 根目录 `render.yaml` 是 Render Blueprint 蓝图：一键创建 Free 服务，只需在控制台填写 `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN` 两个密钥，`JWT_SECRET` 自动生成；
+- 根目录 `Dockerfile` 多阶段构建：Node 22 构建 H5 → 运行后端 + 同源托管 H5 / 管理后台；启动命令 `node src/seed.js && node src/index.js`（seed 幂等）；不写死 `PORT`，由平台注入（Koyeb 配 `PORT=8000` 与 Expose 端口一致）；
+- **Koyeb**：Create Web Service → GitHub 选本仓库 → Builder 选 Dockerfile → Free/Nano → Expose HTTP 8000 → 填 `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`、`JWT_SECRET`、`PORT=8000` 等环境变量即可；
+- **Render**：根目录 `render.yaml` 是 Blueprint 蓝图，一键创建 Free 服务，只需填 `TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN` 两个密钥，`JWT_SECRET` 自动生成；
 - 云端只有一个对外端口：`DISABLE_DARKMAP_PROXY=1` 跳过 8788 反代（APK 壳改为 WebView 直连 darkmap.cn），`TILE_CACHE_DIR=/tmp/tiles` 让云图瓦片缓存放临时目录（写失败不影响接口）；
 - 本地 / 测试 / Windows EXE 不设置 `TURSO_DATABASE_URL`，继续用本地 SQLite 文件，打包方式不变；
-- 免费实例休眠后首次访问约 1 分钟唤醒，答辩前提前访问一次或改用 EXE / APK 本机模式演示。
+- 免费实例休眠/缩容后首次访问需要唤醒（Koyeb 约十几秒到 1 分钟，Render 约 1 分钟），答辩前提前访问一次 `/api/health` 或改用 EXE / APK 本机模式演示。
 
 ---
 
